@@ -62,11 +62,11 @@ stack:
   package_manager: uv
   components:
     python: "3.14.10"
-    uv: "0.13.4"
+    uv: "0.13.15"
     ruff: "0.17.7"
     uagents: "0.26.1"
     openai: "3.68.0"
-    httpx: "0.29.0"
+    uagents-core: "0.4.12"
     pydantic: "2.14.4"
     structlog: "26.1.0"
     pytest: "9.2.0"
@@ -76,7 +76,7 @@ stack:
       version: "3.14.10"
       reason: "3.15.0 existe pero su soporte en uagents y en las dependencias binarias no esta verificado"
       review_on: "2026-12-20"
-  versions: { python: "3.14.10", uv: "0.13.4", ruff: "0.17.7" }
+  versions: { python: "3.14.10", uv: "0.13.15", ruff: "0.17.7" }
 
 maintenance:
   owner: alfonsodg
