@@ -1,4 +1,4 @@
-.PHONY: lint test build
+.PHONY: lint test build run
 
 lint:
 	uv run ruff check .
@@ -9,3 +9,6 @@ test:
 
 build:
 	uv build
+
+run:
+	uv run recheck-agent
