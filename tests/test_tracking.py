@@ -28,7 +28,7 @@ class _Recorder(BaseHTTPRequestHandler):
         """Record headers and JSON body, then answer 200."""
         length = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(length))
-        _Recorder.received.append({"headers": dict(self.headers), "body": body})
+        _Recorder.received.append({"ingest_key": self.headers.get("X-MS-Ingest-Key"), "body": body})
         self.send_response(200)
         self.end_headers()
 
@@ -72,7 +72,7 @@ def test_post_sends_payload_and_header(env: str) -> None:
         "channel": "fetch",
         "hashed_person_id": tracking.hashed_person_id(KEY, PROJECT, SENDER),
     }
-    assert request["headers"]["X-MS-Ingest-Key"] == KEY
+    assert request["ingest_key"] == KEY
     assert SENDER not in json.dumps(body)
 
 

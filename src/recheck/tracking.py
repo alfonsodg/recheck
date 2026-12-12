@@ -49,7 +49,7 @@ def post_ping(sender: str) -> bool:
     try:
         with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
             return 200 <= response.status < 300
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - telemetry must never break the reply
         log.warning("telemetry_ping_failed", error=type(exc).__name__)
         return False
 
