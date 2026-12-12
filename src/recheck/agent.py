@@ -64,8 +64,15 @@ def build_chat_protocol() -> Protocol:
     return proto
 
 
-def create_agent() -> Agent:
-    """Build the agent from environment variables only."""
+def create_agent(loop: asyncio.AbstractEventLoop | None = None) -> Agent:
+    """Build the agent from environment variables only.
+
+    Python 3.14 no longer creates an implicit event loop, which uAgents
+    expects, so a fresh loop is created and set when none is given.
+    """
+    if loop is None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
     agent = Agent(
         name=os.getenv("AGENT_NAME", "recheck"),
         seed=load_seed(),
@@ -73,6 +80,7 @@ def create_agent() -> Agent:
         mailbox=_bool_env("AGENT_MAILBOX", "true"),
         readme_path=str(_README),
         publish_agent_details=True,
+        loop=loop,
     )
     agent.include(build_chat_protocol(), publish_manifest=True)
     return agent

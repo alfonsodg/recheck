@@ -86,7 +86,7 @@ async def handle_query(
         log.warning("sla_timeout", elapsed_ms=elapsed, deadline_s=deadline)
         summary = "The check took longer than my reply deadline. Please retry with a narrower claim."
         status = "fallback_timeout"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - the user always gets a reply
         elapsed = int((time.perf_counter() - started) * 1000)
         log.error("specialist_failed", elapsed_ms=elapsed, error=type(exc).__name__)
         summary = "I could not complete that check right now. Please try again in a few seconds."

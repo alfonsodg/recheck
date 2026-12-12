@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from recheck import agent
@@ -25,6 +27,10 @@ def test_address_is_deterministic(monkeypatch: pytest.MonkeyPatch) -> None:
     """The same seed always yields the same agent1q address."""
     monkeypatch.setenv("AGENT_SEED", "b" * 48)
     monkeypatch.setenv("AGENT_MAILBOX", "false")
-    first = agent.create_agent().address
-    second = agent.create_agent().address
+    loop = asyncio.new_event_loop()
+    try:
+        first = agent.create_agent(loop).address
+        second = agent.create_agent(loop).address
+    finally:
+        loop.close()
     assert first == second and first.startswith("agent1q")
