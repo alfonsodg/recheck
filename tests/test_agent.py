@@ -34,3 +34,30 @@ def test_address_is_deterministic(monkeypatch: pytest.MonkeyPatch) -> None:
     finally:
         loop.close()
     assert first == second and first.startswith("agent1q")
+
+
+def test_handle_and_description_come_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AGENT_HANDLE and AGENT_DESCRIPTION are passed to the agent registration."""
+    monkeypatch.setenv("AGENT_SEED", "c" * 48)
+    monkeypatch.setenv("AGENT_MAILBOX", "false")
+    monkeypatch.setenv("AGENT_HANDLE", "recheck")
+    monkeypatch.setenv("AGENT_DESCRIPTION", "Checks numbers")
+    loop = asyncio.new_event_loop()
+    try:
+        built = agent.create_agent(loop)
+    finally:
+        loop.close()
+    assert built._handle == "recheck"
+    assert built._description == "Checks numbers"
+
+
+def test_handle_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without AGENT_HANDLE the agent registers without a handle."""
+    monkeypatch.setenv("AGENT_SEED", "d" * 48)
+    monkeypatch.setenv("AGENT_MAILBOX", "false")
+    monkeypatch.delenv("AGENT_HANDLE", raising=False)
+    loop = asyncio.new_event_loop()
+    try:
+        assert agent.create_agent(loop)._handle is None
+    finally:
+        loop.close()
