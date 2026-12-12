@@ -1,0 +1,119 @@
+version: 1
+
+project: recheck
+coordination_repo: alfonsodg/recheck
+owners: [alfonsodg]
+reviewers: [alfonsodg]
+
+identity:
+  mode: user-only
+  pool: provisioned
+  roles:
+    coder: { scope: "rama del issue", may_approve: false }
+    reviewer: { scope: "solo lectura", may_approve: true }
+    tester: { scope: "rama del issue", may_approve: false }
+    docs: { scope: "rama del issue", may_approve: false }
+    deployer: { scope: "solo deploy aprobado", may_approve: false }
+
+branches:
+  default_target: develop
+  proveedor: optional
+  protected: [main, qa]
+  required_jobs: [lint, test]
+  green_definition: "pipeline no-skipped en verde"
+
+environments:
+  dev: { deploy: [deployer], approval: user }
+  qa: { deploy: [], approval: user }
+  prod: { deploy: [], approval: user }
+
+services:
+  agent: { access: { coder: write, tester: write, reviewer: read, deployer: none } }
+
+secrets:
+  names: [MS_INGEST_KEY, MS_PROJECT_ID, NEBIUS_API_KEY, LUXOR_API_KEY, AGENT_SEED]
+  store: "node-local ~/.config/ai-agents/.env y INFRA.md"
+
+models:
+  allowed: [muse-spark]
+  budget_usd_per_session: 2
+  mcp: [context7, sequential-thinking, memory]
+
+validation:
+  lint: make lint
+  test: make test
+  build: make build
+
+domain:
+  kind: software
+  structure: "repo standalone en este directorio; src/recheck/ con el agente, tests/ y docs/; trabajo temporal solo en worktrees/; el origen es un repo publico de GitHub (alfonsodg/recheck), exigido por el Power-Up de Nebius"
+  deployment: "sin despliegue a qa/prod durante la hackaton; el agente corre en el nodo ai1-aws y se registra en ASI:One; cualquier despliegue requiere aprobacion del usuario"
+  operations: "issues en GitHub con gh; ramas feat/fix/docs/test desde develop; validacion con make lint y make test en ai1-aws; cierre de envios el 2026-12-19 23:59 PT"
+  overrides:
+    - rule: "todo repositorio se crea en GitLab con glab"
+      scope: structure
+      justification: "el Power-Up de Nebius exige la URL de un repo publico de GitHub; proyecto de hackaton de una semana"
+      approved_by: alfonsodg
+      approved_on: "2026-12-12"
+
+stack:
+  language: python
+  runtime: python3.14
+  package_manager: uv
+  components:
+    python: "3.14.10"
+    uv: "0.13.4"
+    ruff: "0.17.7"
+    uagents: "0.26.1"
+    openai: "3.68.0"
+    httpx: "0.29.0"
+    pydantic: "2.14.4"
+    structlog: "26.1.0"
+    pytest: "9.2.0"
+    pytest-asyncio: "1.5.0"
+  baseline:
+    - component: python
+      version: "3.14.10"
+      reason: "3.15.0 existe pero su soporte en uagents y en las dependencias binarias no esta verificado"
+      review_on: "2026-12-20"
+  versions: { python: "3.14.10", uv: "0.13.4", ruff: "0.17.7" }
+
+maintenance:
+  owner: alfonsodg
+  dependency_cadence: "no aplica durante la hackaton; revisar tras el cierre del 2026-12-19"
+  security_patches:
+    sla: "72 h desde la alerta"
+    requires_user_approval: true
+  major_upgrade_window: { opens: "2026-12-20", closes: "2026-12-27" }
+
+code_policy:
+  file_limits: { soft: 300, hard: 500 }
+  linters: [ruff, markdownlint]
+  commit_convention: "Conventional Commits con scope del servicio"
+  coverage_minimum: 80
+  review_rules: "un revisor distinto del autor; el autor no aprueba su propio MR"
+
+data:
+  pii: false
+  production_data_local: false
+
+test_data:
+  mode: real
+  sources: ["datasets de datos abiertos publicos usados por el agente"]
+  notes: "Datos abiertos reales por defecto; sinteticos solo si el usuario lo pide"
+
+worktrees: worktrees/
+
+limits:
+  request_timeout_ms: 300000
+  retries: 2
+  pinned: { opencode: "2.2.6", claude: "2.1.319" }
+  required_plugins: [context-persistence, resilience, hook-bridge]
+
+forbidden:
+  - migraciones en producción
+  - force-push
+  - borrar ramas
+  - cambiar settings de GitLab
+
+permissions_extend: []

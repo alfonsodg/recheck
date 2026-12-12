@@ -1,0 +1,28 @@
+# Generated per-project rules and local infrastructure facts (never tracked)
+AGENTS.md
+INFRA.md
+REMOTE.md
+
+# Local-only
+.env
+.env.*
+!.env.example
+worktrees/
+debug/
+reference/
+tasks/
+tmp/
+_*/
+
+# Python build cache
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+.venv/
+venv/
+
+# Hackathon tracker notes (personal, local-only)
+RULES.md
