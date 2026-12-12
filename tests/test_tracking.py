@@ -8,6 +8,7 @@ import json
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import ClassVar
 
 import pytest
 
@@ -21,9 +22,9 @@ SENDER = "agent1qsender"
 class _Recorder(BaseHTTPRequestHandler):
     """HTTP handler that stores each request for later inspection."""
 
-    received: list[dict[str, object]] = []
+    received: ClassVar[list[dict[str, object]]] = []
 
-    def do_POST(self) -> None:  # noqa: N802 - http.server naming
+    def do_POST(self) -> None:
         """Record headers and JSON body, then answer 200."""
         length = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(length))
