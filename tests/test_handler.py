@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from recheck import handler
 from recheck.handler import SpecialistResult
 
@@ -66,3 +68,12 @@ async def test_default_worker_explains_service() -> None:
     """The stub specialist answers with what Recheck does."""
     reply = await handler.handle_query("hello", sla_seconds=1)
     assert "Recheck" in reply and "status: completed" in reply
+
+
+def test_sla_seconds_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AGENT_SLA_SECONDS is honoured and invalid values fall back to 15."""
+    monkeypatch.setenv("AGENT_SLA_SECONDS", "9")
+    assert handler.sla_seconds_from_env() == 9.0
+    for bad in ("abc", "-1", "0"):
+        monkeypatch.setenv("AGENT_SLA_SECONDS", bad)
+        assert handler.sla_seconds_from_env() == 15.0

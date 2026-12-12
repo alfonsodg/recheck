@@ -64,7 +64,7 @@ async def stub_specialist(text: str) -> SpecialistResult:
         summary=(
             "I check claims with numbers by recomputing them on open data inside an "
             "isolated Linux sandbox, and I return the code and the source as proof. "
-            f"I received: \"{text[:200]}\". Full verification is being rolled out."
+            f'I received: "{text[:200]}". Full verification is being rolled out.'
         ),
     )
 
@@ -84,7 +84,9 @@ async def handle_query(
     except TimeoutError:
         elapsed = int((time.perf_counter() - started) * 1000)
         log.warning("sla_timeout", elapsed_ms=elapsed, deadline_s=deadline)
-        summary = "The check took longer than my reply deadline. Please retry with a narrower claim."
+        summary = (
+            "The check took longer than my reply deadline. Please retry with a narrower claim."
+        )
         status = "fallback_timeout"
     except Exception as exc:  # noqa: BLE001 - the user always gets a reply
         elapsed = int((time.perf_counter() - started) * 1000)
