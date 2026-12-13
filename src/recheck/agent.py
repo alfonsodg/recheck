@@ -18,7 +18,7 @@ from uagents_core.contrib.protocols.chat import (
     chat_protocol_spec,
 )
 
-from recheck import handler, tracking
+from recheck import handler, pipeline, tracking
 
 log = structlog.get_logger("recheck.agent")
 
@@ -51,7 +51,7 @@ def build_chat_protocol() -> Protocol:
         if not text:
             return
         tracking.track_user(sender)
-        reply = await handler.handle_query(text)
+        reply = await handler.handle_query(text, worker=pipeline.check)
         content = [TextContent(type="text", text=reply)]
         await ctx.send(
             sender, ChatMessage(timestamp=datetime.now(UTC), msg_id=uuid4(), content=content)
@@ -95,7 +95,7 @@ def main() -> None:
     parser.add_argument("--address", action="store_true", help="print the agent address")
     args = parser.parse_args()
     if args.local_test is not None:
-        print(asyncio.run(handler.handle_query(args.local_test)))
+        print(asyncio.run(handler.handle_query(args.local_test, worker=pipeline.check)))
         return
     agent = create_agent()
     if args.address:
