@@ -41,3 +41,12 @@ def test_find_url() -> None:
         "https://example.org/a?b=1"
     )
     assert page.find_url("no link here") is None
+
+
+def test_looks_like_article() -> None:
+    """Links, long texts and texts with several numeric sentences are articles."""
+    assert page.looks_like_article("see https://example.org/x", min_chars=280)
+    assert page.looks_like_article("word " * 80, min_chars=280)
+    two = "Inflation hit 8.3% in 2022. Chile saw 11.6%. Growth may recover."
+    assert page.looks_like_article(two, min_chars=280)
+    assert not page.looks_like_article("Inflation in Peru was above 8% in 2022", min_chars=280)

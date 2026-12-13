@@ -25,6 +25,14 @@ def find_url(text: str) -> str | None:
     return match.group(0).rstrip(".,);]") if match else None
 
 
+def looks_like_article(text: str, min_chars: int) -> bool:
+    """A link, a long text or two or more sentences with figures are an article."""
+    if find_url(text) or len(text) >= min_chars:
+        return True
+    sentences = [part for part in re.split(r"(?<=[.!?])\s+", text) if re.search(r"\d", part)]
+    return len(sentences) >= 2
+
+
 class _Reader(HTMLParser):
     """Collect the title and the text of content blocks, skipping page chrome."""
 

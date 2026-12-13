@@ -58,9 +58,8 @@ def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
 
 async def check(text: str, *, extract: Extract | None = None) -> SpecialistResult:
     """Route a message: a link or a long text is an article, anything else one claim."""
-    url = page.find_url(text)
-    if url or len(text) >= int(os.getenv("ARTICLE_MIN_CHARS", "280")):
-        return await article.check_article(text, url)
+    if page.looks_like_article(text, int(os.getenv("ARTICLE_MIN_CHARS", "280"))):
+        return await article.check_article(text, page.find_url(text))
     return await check_claim(text, extract=extract)
 
 
