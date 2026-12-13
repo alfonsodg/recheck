@@ -8,16 +8,19 @@ VM is always terminated, on success and on failure.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import inspect
 import json
 import os
 import time
 from dataclasses import dataclass, field
+from types import ModuleType
+from urllib.parse import urlparse
 
 import structlog
 from luxor_ai import Sandbox, WaitReadyFailedError
 
-from recheck import verdict
+from recheck import page, verdict
 
 log = structlog.get_logger("recheck.sandbox")
 
@@ -62,13 +65,17 @@ class SandboxRun:
     result: dict = field(default_factory=dict)
 
 
-def build_script(params: dict) -> str:
-    """Return the script run in the VM: the verdict module plus the claim."""
+def build_script(params: dict | list, module: ModuleType = verdict) -> str:
+    """Return the script run in the VM: a stdlib module plus its parameters.
+
+    A list of parameters runs main() once per item and prints a JSON list.
+    """
     payload = json.dumps(params, sort_keys=True)
+    call = "[main(p) for p in PARAMS]" if isinstance(params, list) else "main(PARAMS)"
     return (
-        inspect.getsource(verdict)
-        + f"\n\nPARAMS = json.loads({payload!r})\n\n"
-        + 'if __name__ == "__main__":\n    print(json.dumps(main(PARAMS)))\n'
+        inspect.getsource(module)
+        + f"\n\nimport json  # noqa: E402\n\nPARAMS = json.loads({payload!r})\n\n"
+        + f'if __name__ == "__main__":\n    print(json.dumps({call}))\n'
     )
 
 
@@ -79,6 +86,8 @@ def parse_output(stdout: str) -> dict:
         result = json.loads(lines[-1])
     except (IndexError, json.JSONDecodeError) as exc:
         raise SandboxError("sandbox output is not a JSON result") from exc
+    if isinstance(result, list):
+        return {"results": result}
     if not isinstance(result, dict):
         raise SandboxError("sandbox result is not an object")
     return result
@@ -123,4 +132,33 @@ async def run_claim(params: dict, settings: Settings | None = None) -> SandboxRu
     run = await run_python(build_script(params), settings)
     if run.exit_code != 0:
         raise SandboxError(f"recomputation exited with code {run.exit_code}")
-    return SandboxRun(**{**run.__dict__, "result": parse_output(run.stdout)})
+    return dataclasses.replace(run, result=parse_output(run.stdout))
+
+
+async def run_claims(items: list[dict], settings: Settings | None = None) -> SandboxRun:
+    """Recompute several claims in one VM; result['results'] keeps their order."""
+    run = await run_python(build_script(items), settings)
+    if run.exit_code != 0:
+        raise SandboxError(f"recomputation exited with code {run.exit_code}")
+    return dataclasses.replace(run, result=parse_output(run.stdout))
+
+
+def page_domains(url: str) -> list[str]:
+    """Egress for a page fetch: only the page host and its www/bare twin."""
+    host = (urlparse(url).hostname or "").lower()
+    if not host:
+        raise SandboxError("not a valid URL")
+    twin = host[4:] if host.startswith("www.") else f"www.{host}"
+    return [host, twin]
+
+
+async def fetch_page(url: str, settings: Settings | None = None) -> SandboxRun:
+    """Download and read a page inside a VM that can reach only that host."""
+    base = settings or Settings.from_env()
+    scoped = dataclasses.replace(base, allow_domains=page_domains(url))
+    max_chars = int(os.getenv("ARTICLE_MAX_CHARS", "6000"))
+    script = build_script({"url": url, "max_chars": max_chars}, module=page)
+    run = await run_python(script, scoped)
+    if run.exit_code != 0:
+        raise SandboxError(f"page fetch exited with code {run.exit_code}")
+    return dataclasses.replace(run, result=parse_output(run.stdout))

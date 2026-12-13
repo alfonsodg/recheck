@@ -7,6 +7,8 @@ shows as runtime proof.
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import os
 import time
 from dataclasses import dataclass
@@ -119,6 +121,16 @@ class Settings:
             max_tokens=int(os.getenv("LLM_MAX_TOKENS", "600")),
         )
 
+    @classmethod
+    def for_article(cls) -> Settings:
+        """Settings for article extraction: own model and budget when configured."""
+        base = cls.from_env()
+        return dataclasses.replace(
+            base,
+            model_id=os.getenv("NEBIUS_ARTICLE_MODEL_ID", "").strip() or base.model_id,
+            max_tokens=int(os.getenv("LLM_ARTICLE_MAX_TOKENS", str(base.max_tokens))),
+        )
+
 
 @dataclass(frozen=True)
 class Extraction:
@@ -168,9 +180,8 @@ def parse_claim(raw: str) -> Claim | None:
         return None
 
 
-async def extract(text: str, settings: Settings | None = None) -> Extraction:
-    """Ask the open model for the structured claim and measure the call."""
-    cfg = settings or Settings.from_env()
+async def _complete(cfg: Settings, system: str, user: str) -> tuple[str, str, int, int]:
+    """One JSON completion; returns raw text, model, latency in ms and tokens."""
     client = AsyncOpenAI(api_key=cfg.api_key, base_url=cfg.base_url, timeout=cfg.timeout)
     started = time.perf_counter()
     response = await client.chat.completions.create(
@@ -178,13 +189,70 @@ async def extract(text: str, settings: Settings | None = None) -> Extraction:
         temperature=0,
         max_tokens=cfg.max_tokens,
         response_format={"type": "json_object"},
-        messages=[
-            {"role": "system", "content": system_prompt()},
-            {"role": "user", "content": text[:1000]},
-        ],
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
     )
     latency = int((time.perf_counter() - started) * 1000)
     raw = response.choices[0].message.content or ""
     tokens = response.usage.completion_tokens if response.usage else 0
     log.info("nebius_extract", model=response.model, latency_ms=latency, tokens=tokens)
-    return Extraction(parse_claim(raw), response.model or cfg.model_id, latency, tokens)
+    return raw, response.model or cfg.model_id, latency, tokens
+
+
+async def extract(text: str, settings: Settings | None = None) -> Extraction:
+    """Ask the open model for the structured claim and measure the call."""
+    cfg = settings or Settings.from_env()
+    raw, model, latency, tokens = await _complete(cfg, system_prompt(), text[:1000])
+    return Extraction(parse_claim(raw), model, latency, tokens)
+
+
+@dataclass(frozen=True)
+class ArticleExtraction:
+    """Claims found in an article (quote plus claim) and the model proof."""
+
+    items: list[tuple[str, Claim]]
+    model: str
+    latency_ms: int
+    completion_tokens: int
+
+    @property
+    def tokens_per_sec(self) -> float:
+        """Completion throughput measured on this call."""
+        return round(self.completion_tokens / max(self.latency_ms / 1000, 1e-3), 1)
+
+
+def article_prompt(limit: int) -> str:
+    """Instructions to list the checkable claims of an article."""
+    return (
+        system_prompt().replace("Always include kind. Answer with the JSON object only.", "")
+        + f' The user message is an article. Return {{"claims": [...]}} with at most '
+        f"{limit} claims that fit the catalogue, most important first. Each claim has the "
+        "fields above plus quote: the exact sentence from the article. Use the year the "
+        "article states for the figure; if none, null. Skip forecasts and opinions. "
+        'Return {"claims": []} when nothing fits. Always include kind.'
+    )
+
+
+def parse_claims(raw: str, limit: int) -> list[tuple[str, Claim]]:
+    """Validate each listed claim, dropping the ones that do not fit."""
+    try:
+        listed = json.loads(raw).get("claims", [])
+    except json.JSONDecodeError, AttributeError:
+        return []
+    items: list[tuple[str, Claim]] = []
+    for entry in listed if isinstance(listed, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        quote = str(entry.pop("quote", "")).strip()
+        claim = parse_claim(json.dumps(entry))
+        if claim is not None:
+            items.append((quote, claim))
+    return items[:limit]
+
+
+async def extract_article(text: str, settings: Settings | None = None) -> ArticleExtraction:
+    """Find up to ARTICLE_MAX_CLAIMS checkable claims in an article text."""
+    cfg = settings or Settings.for_article()
+    limit = int(os.getenv("ARTICLE_MAX_CLAIMS", "3"))
+    max_chars = int(os.getenv("ARTICLE_MAX_CHARS", "6000"))
+    raw, model, latency, tokens = await _complete(cfg, article_prompt(limit), text[:max_chars])
+    return ArticleExtraction(parse_claims(raw, limit), model, latency, tokens)

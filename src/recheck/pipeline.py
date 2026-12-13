@@ -8,7 +8,8 @@ from collections.abc import Awaitable, Callable
 
 import structlog
 
-from recheck import extractor, sandbox
+from recheck import article, extractor, page, sandbox
+from recheck.describe import LABELS as _LABELS
 from recheck.describe import explain
 from recheck.extractor import Claim, Extraction
 from recheck.handler import AGENT_TITLE, SpecialistResult
@@ -18,12 +19,6 @@ log = structlog.get_logger("recheck.pipeline")
 
 Extract = Callable[[str], Awaitable[Extraction]]
 
-_LABELS = {
-    "TRUE": "✅ **TRUE**",
-    "FALSE": "❌ **FALSE**",
-    "MISLEADING": "⚠️ **MISLEADING**",
-    "CANNOT_VERIFY": "❔ **CANNOT VERIFY**",
-}
 _COVERAGE = (
     "I can check inflation, GDP growth, unemployment, population, GDP, GDP per capita, "
     "life expectancy and extreme poverty for any country, from World Bank open data."
@@ -62,7 +57,14 @@ def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
 
 
 async def check(text: str, *, extract: Extract | None = None) -> SpecialistResult:
-    """Run the full check for one message and return the answer to show."""
+    """Route a message: a link or a long text is an article, anything else one claim."""
+    if page.looks_like_article(text, int(os.getenv("ARTICLE_MIN_CHARS", "280"))):
+        return await article.check_article(text, page.find_url(text))
+    return await check_claim(text, extract=extract)
+
+
+async def check_claim(text: str, *, extract: Extract | None = None) -> SpecialistResult:
+    """Check one claim and return the answer to show."""
     started = time.perf_counter()
     extraction = await (extract or extractor.extract)(text)
     if extraction.claim is None:

@@ -180,3 +180,49 @@ def test_missing_kind_is_inferred_from_fields(raw: str, kind: str) -> None:
     """Models sometimes drop 'kind'; the fields that are present decide it."""
     claim = extractor.parse_claim(raw)
     assert claim is not None and claim.kind == kind
+
+
+def test_parse_claims_keeps_quotes_and_drops_bad_items() -> None:
+    """Valid claims keep their quote; invalid ones are dropped; the limit applies."""
+    raw = (
+        '{"claims": [{"quote": "Inflation hit 8.3% in 2022.", "kind": "value", '
+        '"indicator": "inflation", "country": "PER", "year": 2022, "comparator": "eq", '
+        '"value": 8.3}, {"quote": "Crime rose.", "indicator": "crime", "country": "PER"}, '
+        '{"quote": "India leads.", "kind": "rank", "indicator": "population", '
+        '"country": "IND", "year": 2023, "position": 1}]}'
+    )
+    items = extractor.parse_claims(raw, limit=5)
+    assert [quote for quote, _ in items] == ["Inflation hit 8.3% in 2022.", "India leads."]
+    assert len(extractor.parse_claims(raw, limit=1)) == 1
+    assert extractor.parse_claims("not json", limit=3) == []
+
+
+ARTICLE = (
+    "Peru's economy faced pressure last year. Inflation in Peru reached 8.3% in 2022, the "
+    "highest level in decades, while neighbouring Chile saw prices rise 11.6%. Meanwhile "
+    "India overtook China as the most populous country in 2023. Analysts expect growth to "
+    "recover next year."
+)
+
+
+@needs_nebius
+async def test_real_article_extraction() -> None:
+    """The live model lists the checkable claims of a short article with quotes."""
+    extraction = await extractor.extract_article(ARTICLE)
+    assert 2 <= len(extraction.items) <= 3
+    assert all(quote for quote, _ in extraction.items)
+    assert {claim.indicator for _, claim in extraction.items} <= {"inflation", "population"}
+
+
+def test_article_settings_use_their_own_model_and_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Articles may use another model and a larger token budget; both fall back."""
+    monkeypatch.setenv("NEBIUS_API_KEY", "k")
+    monkeypatch.setenv("NEBIUS_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("NEBIUS_MODEL_ID", "single-model")
+    monkeypatch.delenv("NEBIUS_ARTICLE_MODEL_ID", raising=False)
+    monkeypatch.delenv("LLM_ARTICLE_MAX_TOKENS", raising=False)
+    assert extractor.Settings.for_article().model_id == "single-model"
+    monkeypatch.setenv("NEBIUS_ARTICLE_MODEL_ID", "article-model")
+    monkeypatch.setenv("LLM_ARTICLE_MAX_TOKENS", "2500")
+    cfg = extractor.Settings.for_article()
+    assert cfg.model_id == "article-model" and cfg.max_tokens == 2500

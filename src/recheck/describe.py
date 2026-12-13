@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from recheck.extractor import Claim
 
+LABELS = {
+    "TRUE": "✅ **TRUE**",
+    "FALSE": "❌ **FALSE**",
+    "MISLEADING": "⚠️ **MISLEADING**",
+    "CANNOT_VERIFY": "❔ **CANNOT VERIFY**",
+}
 _WORDS = {"eq": "was", "gt": "above", "gte": "at least", "lt": "below", "lte": "at most"}
 
 
