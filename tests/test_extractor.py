@@ -226,3 +226,32 @@ def test_article_settings_use_their_own_model_and_budget(monkeypatch: pytest.Mon
     monkeypatch.setenv("LLM_ARTICLE_MAX_TOKENS", "2500")
     cfg = extractor.Settings.for_article()
     assert cfg.model_id == "article-model" and cfg.max_tokens == 2500
+
+
+def test_parse_claims_skips_projections() -> None:
+    """Figures for the current or a future year are projections and are dropped."""
+    raw = (
+        '{"claims": [{"quote": "GDP growth 3.0% (2026)", "kind": "value", '
+        '"indicator": "gdp_growth", "country": "PER", "year": 2026, "comparator": "eq", '
+        '"value": 3}, {"quote": "Population 33.7 million (2023)", "kind": "value", '
+        '"indicator": "population", "country": "PER", "year": 2023, "comparator": "eq", '
+        '"value": 33700000}]}'
+    )
+    items = extractor.parse_claims(raw, limit=3, current_year=2026)
+    assert [claim.year for _, claim in items] == [2023]
+
+
+def test_is_projection_checks_every_year_field() -> None:
+    """Change claims ending in the current year are projections too."""
+    claim = extractor.Claim(
+        kind="change",
+        indicator="gdp_usd",
+        country="USA",
+        start_year=2000,
+        end_year=2026,
+        change_type="multiple",
+        comparator="gt",
+        value=2,
+    )
+    assert extractor.is_projection(claim, current_year=2026)
+    assert not extractor.is_projection(claim.model_copy(update={"end_year": 2023}), 2026)
