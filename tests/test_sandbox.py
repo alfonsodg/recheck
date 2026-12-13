@@ -74,3 +74,46 @@ async def test_real_sandbox_blocks_other_domains() -> None:
     code = "import urllib.request; urllib.request.urlopen('https://example.com', timeout=5)"
     run = await sandbox.run_python(code)
     assert run.exit_code != 0
+
+
+def test_batch_script_runs_main_per_item() -> None:
+    """A list of claims becomes one script that prints a JSON list."""
+    script = sandbox.build_script([{"indicator": "inflation"}, {"indicator": "population"}])
+    assert "[main(p) for p in PARAMS]" in script
+    compile(script, "batch.py", "exec")
+
+
+def test_parse_output_wraps_lists() -> None:
+    """A JSON list is returned under 'results'."""
+    assert sandbox.parse_output('[{"verdict": "TRUE"}]') == {"results": [{"verdict": "TRUE"}]}
+
+
+def test_page_domains_are_scoped_to_the_host() -> None:
+    """Page egress allows only the page host and its www twin."""
+    assert sandbox.page_domains("https://en.wikipedia.org/wiki/X") == [
+        "en.wikipedia.org",
+        "www.en.wikipedia.org",
+    ]
+    assert sandbox.page_domains("https://www.bbc.com/a") == ["www.bbc.com", "bbc.com"]
+    with pytest.raises(sandbox.SandboxError):
+        sandbox.page_domains("not a url")
+
+
+@needs_luxor
+async def test_real_page_fetch_inside_vm() -> None:
+    """A real page is downloaded and read inside a VM scoped to its host."""
+    run = await sandbox.fetch_page("https://en.wikipedia.org/wiki/Economy_of_Peru")
+    assert run.result["ok"] is True
+    assert "Peru" in run.result["title"]
+    assert len(run.result["text"]) > 500
+
+
+@needs_luxor
+async def test_real_batch_of_claims_in_one_vm() -> None:
+    """Several claims are recomputed in a single VM, in order."""
+    items = [
+        {"indicator": "inflation", "country": "PER", "year": 2022, "comparator": "gt", "value": 8},
+        {"kind": "rank", "indicator": "population", "country": "IND", "year": 2023, "position": 1},
+    ]
+    run = await sandbox.run_claims(items)
+    assert [r["verdict"] for r in run.result["results"]] == ["TRUE", "TRUE"]
