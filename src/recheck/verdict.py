@@ -1,8 +1,8 @@
-"""Recompute a numeric claim on World Bank open data and judge it.
+"""Recompute a numeric claim on open data and judge it.
 
-This module uses only the standard library on purpose: its source is copied
-verbatim into the script that runs inside the Luxor sandbox, so the code
-that is tested here is exactly the code that produces each verdict.
+Standard library only: this module and `recheck.sources` are copied verbatim
+into the script that runs inside the Luxor sandbox, so the tested code is
+exactly the code that produces each verdict.
 
 Claim kinds: value (one figure), change (between two years), compare (two
 countries) and rank (position among all countries, aggregates excluded).
@@ -10,35 +10,18 @@ countries) and rank (position among all countries, aggregates excluded).
 
 from __future__ import annotations
 
-import json
-import urllib.request
+from recheck.sources import (  # noqa: F401 - re-exported for callers and tests
+    INDICATORS,
+    NoData,
+    fetch_value,
+    observation,
+    ranking,
+    source_url,
+)
 
-WORLD_BANK_API = "https://api.worldbank.org/v2"
-FETCH_TIMEOUT_SECONDS = 8
 CLOSE_GAP = 0.05
 EQUAL_TOLERANCE = 0.05
 MISLEADING_TOLERANCE = 0.20
-
-INDICATORS: dict[str, dict[str, str]] = {
-    "inflation": {"code": "FP.CPI.TOTL.ZG", "label": "Inflation, consumer prices", "unit": "%"},
-    "gdp_growth": {"code": "NY.GDP.MKTP.KD.ZG", "label": "GDP growth", "unit": "%"},
-    "unemployment": {"code": "SL.UEM.TOTL.ZS", "label": "Unemployment rate", "unit": "%"},
-    "population": {"code": "SP.POP.TOTL", "label": "Population", "unit": "people"},
-    "gdp_usd": {"code": "NY.GDP.MKTP.CD", "label": "GDP", "unit": "current US$"},
-    "gdp_per_capita_usd": {"code": "NY.GDP.PCAP.CD", "label": "GDP per capita", "unit": "US$"},
-    "life_expectancy": {"code": "SP.DYN.LE00.IN", "label": "Life expectancy", "unit": "years"},
-    "poverty": {"code": "SI.POV.DDAY", "label": "Extreme poverty rate", "unit": "%"},
-}
-
-
-class NoData(Exception):
-    """The source has no observation for the request."""
-
-
-def source_url(country: str, code: str, year: int | None) -> str:
-    """Return the public World Bank API URL anyone can open to check the figure."""
-    period = f"date={year}" if year else "mrnev=1"
-    return f"{WORLD_BANK_API}/country/{country}/indicator/{code}?format=json&{period}"
 
 
 def judge(comparator: str, claimed: float, actual: float) -> tuple[str, float]:
@@ -61,48 +44,24 @@ def judge(comparator: str, claimed: float, actual: float) -> tuple[str, float]:
     return ("MISLEADING" if gap <= CLOSE_GAP else "FALSE"), gap
 
 
-def _get(url: str) -> list:
-    """GET a World Bank URL and return its rows (empty when the API has none)."""
-    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
-        payload = json.load(response)
-    rows = payload[1] if isinstance(payload, list) and len(payload) > 1 else None
-    return rows or []
-
-
-def fetch_value(country: str, code: str, year: int | None) -> tuple[int, float] | None:
-    """Fetch the observation for the year (or the latest one); None when absent."""
-    rows = _get(source_url(country, code, year))
-    if not rows or rows[0].get("value") is None:
-        return None
-    return int(rows[0]["date"]), float(rows[0]["value"])
-
-
-def _observation(country: str, code: str, year: int | None) -> dict:
-    """One observation as a dict, raising NoData when it is missing."""
-    found = fetch_value(country, code, year)
-    if found is None:
-        raise NoData(f"no data for {country} in {year or 'the latest year'}")
-    return {"country": country, "year": found[0], "value": found[1]}
-
-
-def _value(params: dict, code: str) -> dict:
+def _value(params: dict, entry: dict) -> dict:
     """A single figure against a threshold."""
-    obs = _observation(str(params["country"]).upper(), code, params.get("year"))
+    obs = observation(entry, str(params["country"]).upper(), params.get("year"))
     label, gap = judge(str(params["comparator"]), float(params["value"]), obs["value"])
     return {
         "verdict": label,
         "actual": obs["value"],
         "year": obs["year"],
         "gap": round(gap, 4),
-        "source": source_url(obs["country"], code, obs["year"]),
+        "source": obs["source"],
     }
 
 
-def _change(params: dict, code: str) -> dict:
+def _change(params: dict, entry: dict) -> dict:
     """Change between two years: absolute, percent or multiple."""
     country = str(params["country"]).upper()
-    start = _observation(country, code, int(params["start_year"]))
-    end = _observation(country, code, int(params["end_year"]))
+    start = observation(entry, country, int(params["start_year"]))
+    end = observation(entry, country, int(params["end_year"]))
     kind = str(params.get("change_type", "percent"))
     if kind == "absolute":
         actual = end["value"] - start["value"]
@@ -111,7 +70,9 @@ def _change(params: dict, code: str) -> dict:
     else:
         actual = (end["value"] - start["value"]) / abs(start["value"]) * 100
     label, gap = judge(str(params["comparator"]), float(params["value"]), actual)
-    period = f"{start['year']}:{end['year']}"
+    source = end["source"]
+    if entry["source"] == "wb":
+        source = source.replace(f"date={end['year']}", f"date={start['year']}:{end['year']}")
     return {
         "verdict": label,
         "actual": actual,
@@ -119,18 +80,22 @@ def _change(params: dict, code: str) -> dict:
         "start": start,
         "end": end,
         "gap": round(gap, 4),
-        "source": f"{WORLD_BANK_API}/country/{country}/indicator/{code}?format=json&date={period}",
+        "source": source,
     }
 
 
-def _compare(params: dict, code: str) -> dict:
+def _compare(params: dict, entry: dict) -> dict:
     """First country against the second (times an optional factor)."""
-    year = params.get("year")
-    first = _observation(str(params["country"]).upper(), code, year)
-    second = _observation(str(params["other_country"]).upper(), code, first["year"])
+    first = observation(entry, str(params["country"]).upper(), params.get("year"))
+    second = observation(entry, str(params["other_country"]).upper(), first["year"])
     factor = float(params.get("value") or 1)
     label, gap = judge(str(params["comparator"]), second["value"] * factor, first["value"])
-    pair = f"{first['country']};{second['country']}"
+    source = first["source"]
+    if entry["source"] == "wb":
+        pair = f"{first['country']};{second['country']}"
+        source = source_url(pair, entry["code"], first["year"])
+    else:
+        source = f"{source}~{second['country']}"
     return {
         "verdict": label,
         "actual": first["value"],
@@ -139,26 +104,14 @@ def _compare(params: dict, code: str) -> dict:
         "factor": factor,
         "gap": round(gap, 4),
         "year": first["year"],
-        "source": source_url(pair, code, first["year"]),
+        "source": source,
     }
 
 
-def _countries() -> set[str]:
-    """ISO3 codes of real countries (World Bank aggregates have region NA)."""
-    rows = _get(f"{WORLD_BANK_API}/country?format=json&per_page=400")
-    return {row["id"] for row in rows if row.get("region", {}).get("id") != "NA"}
-
-
-def _rank(params: dict, code: str) -> dict:
+def _rank(params: dict, entry: dict) -> dict:
     """Position of the country among all countries for one year."""
     year = int(params["year"])
-    url = f"{WORLD_BANK_API}/country/all/indicator/{code}?format=json&date={year}&per_page=400"
-    real = _countries()
-    values = [
-        (float(r["value"]), r["countryiso3code"])
-        for r in _get(url)
-        if r.get("value") is not None and r.get("countryiso3code") in real
-    ]
+    values, url = ranking(entry, year)
     if not values:
         raise NoData(f"no ranking data for {year}")
     values.sort(reverse=params.get("order", "highest") != "lowest")
@@ -196,7 +149,7 @@ def main(params: dict) -> dict:
             "reason": "claim type, indicator or country not covered",
         }
     try:
-        result = handler(params, entry["code"])
+        result = handler(params, entry)
     except NoData as exc:
         return {"verdict": "CANNOT_VERIFY", "reason": str(exc)}
     except Exception as exc:  # noqa: BLE001 - any failure means the claim cannot be checked
@@ -206,4 +159,5 @@ def main(params: dict) -> dict:
         "kind": params.get("kind", "value"),
         "indicator": entry["label"],
         "unit": entry["unit"],
+        "provider": entry["source"],
     }

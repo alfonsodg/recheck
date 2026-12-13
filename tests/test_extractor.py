@@ -255,3 +255,9 @@ def test_is_projection_checks_every_year_field() -> None:
     )
     assert extractor.is_projection(claim, current_year=2026)
     assert not extractor.is_projection(claim.model_copy(update={"end_year": 2023}), 2026)
+
+
+def test_prompt_explains_tonnes_and_new_indicators() -> None:
+    """The prompt tells the model how to write tonnes and lists the OWID keys."""
+    prompt = extractor.system_prompt()
+    assert "tonnes" in prompt and "co2_per_capita" in prompt and "renewable_electricity" in prompt

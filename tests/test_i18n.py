@@ -45,3 +45,12 @@ def test_unknown_language_falls_back_to_english() -> None:
     for code in ("fr", None, "klingon"):
         text = _render(code)
         assert "TRUE" in text and "Claim:" in text
+
+
+def test_new_indicator_labels_have_spanish() -> None:
+    """Every catalogue label has a Spanish rendering."""
+    from recheck.i18n import ES
+    from recheck.sources import INDICATORS
+
+    missing = [e["label"] for e in INDICATORS.values() if e["label"] not in ES]
+    assert missing == []

@@ -13,8 +13,12 @@ Talk to `@recheck-ai` in ASI:One, for example:
 
 > Inflation in Peru was above 8% in 2022.
 
-Covered: inflation, GDP growth, unemployment, population, GDP, GDP per
-capita, life expectancy and extreme poverty, for any country or the world.
+Covered, for any country or the world: inflation, GDP growth, unemployment,
+population, GDP, GDP per capita, life expectancy and extreme poverty (World
+Bank), plus CO2 emissions, renewable electricity, urban population, homicide
+rate, child mortality, internet users and electricity generation (Our World in
+Data). Claims can be a single figure, a change between two years, a comparison
+between countries or a ranking.
 
 ## How each sponsor is used
 

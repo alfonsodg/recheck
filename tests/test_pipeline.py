@@ -134,3 +134,21 @@ def test_world_aggregate_is_named() -> None:
     claim = Claim(indicator="population", country="WLD", year=2022, comparator="gt", value=8e9)
     run = SandboxRun("s", 0, 1, "", "", {**RUN.result, "unit": "people", "indicator": "Population"})
     assert "Population in the world, 2022" in pipeline.render(claim, EXTRACTION, run)
+
+
+@live
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("US CO2 emissions per person were above 10 tonnes in 2022", "TRUE"),
+        ("China emitted more CO2 than any other country in 2022", "TRUE"),
+        ("More than half of Peru's electricity came from renewables in 2023", "TRUE"),
+    ],
+)
+async def test_live_owid_claims(text: str, expected: str) -> None:
+    """Claims on Our World in Data indicators run end to end under 15 s."""
+    started = time.perf_counter()
+    result = await pipeline.check(text)
+    assert time.perf_counter() - started < 15
+    assert f"**{expected}**" in result.summary
+    assert "ourworldindata.org" in result.summary
