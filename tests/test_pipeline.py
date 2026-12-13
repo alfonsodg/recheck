@@ -117,3 +117,16 @@ def test_render_formats_the_claimed_value_with_its_unit() -> None:
     text = pipeline.render(claim, EXTRACTION, run)
     assert "above 8.00 billion people" in text
     assert "e+09" not in text
+
+
+def test_proof_lines_are_separate_paragraphs() -> None:
+    """ASI:One joins single newlines, so each proof line is its own paragraph."""
+    text = pipeline.render(CLAIM, EXTRACTION, RUN)
+    assert "`\n\n`Luxor sandbox" in text
+
+
+def test_world_aggregate_is_named() -> None:
+    """The WLD aggregate is shown as 'the world'."""
+    claim = Claim(indicator="population", country="WLD", year=2022, comparator="gt", value=8e9)
+    run = SandboxRun("s", 0, 1, "", "", {**RUN.result, "unit": "people", "indicator": "Population"})
+    assert "Population in the world, 2022" in pipeline.render(claim, EXTRACTION, run)

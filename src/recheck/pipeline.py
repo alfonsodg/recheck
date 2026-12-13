@@ -38,6 +38,11 @@ def format_number(value: float, unit: str) -> str:
     return f"{value:.2f} {unit}"
 
 
+def _place(country: str) -> str:
+    """Readable place name for World Bank aggregates; ISO codes stay as they are."""
+    return "the world" if country == "WLD" else country
+
+
 def nebius_line(extraction: Extraction) -> str:
     """Runtime proof of the open model, read from the live response."""
     return (
@@ -58,7 +63,7 @@ def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
     else:
         figure = format_number(float(result["actual"]), unit)
         lines.append(
-            f"Claim: {result['indicator']} in {claim.country}, {claim.year or 'latest'}, "
+            f"Claim: {result['indicator']} in {_place(claim.country)}, {claim.year or 'latest'}, "
             f"{claimed}. World Bank value for {result['year']}: **{figure}**."
         )
     if result.get("source"):
@@ -66,11 +71,12 @@ def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
     lines += [
         "",
         f"`{nebius_line(extraction)}`",
+        "",
         f"`Luxor sandbox {run.session_id} | exit {run.exit_code} | {run.duration_ms} ms`",
     ]
     code_url = os.getenv("RECHECK_CODE_URL", "").strip()
     if code_url:
-        lines.append(f"Code run in the sandbox: {code_url}")
+        lines += ["", f"Code run in the sandbox: {code_url}"]
     return "\n".join(lines)
 
 
