@@ -1,19 +1,55 @@
 # Architecture
 
-Draft. Pending the Fetch.ai Playbook and an approved v1 issue.
-
-## Intended flow
+## Flow
 
 1. A person sends a claim with numbers to the agent in ASI:One.
-2. A Nebius open-weights model extracts the claim and chooses an open data source.
-3. The agent writes and runs the recomputation inside a Luxor Linux sandbox.
-4. The agent replies with a verdict (true, false, misleading, cannot verify),
-   the script and the source.
-5. Each distinct sender is reported once to Merry Shipmas (`MS_INGEST_KEY`,
-   `MS_PROJECT_ID`) using a hashed identifier.
+2. The agent acknowledges at once and counts the sender (hashed) for Merry
+   Shipmas.
+3. An open-weights model on Nebius Token Factory turns the text into a
+   structured claim: indicator, country, year, comparator and value.
+4. The agent builds a recomputation script from `src/recheck/verdict.py` and
+   runs it inside a fresh Luxor sandbox. The script fetches the World Bank
+   figure and judges the claim.
+5. The agent replies with the verdict, the real figure, the public source URL,
+   and proof lines for Nebius (model, latency, tokens/s) and Luxor (session,
+   exit code, duration).
 
-## Open questions
+Every step has a timeout; the whole reply stays under the 15 s guard.
 
-- How the agent is registered and listed in ASI:One (Playbook).
-- Which open data source covers the v1 claims.
-- Luxor sandbox API and limits.
+## Data source (v1)
+
+| Item | Decision |
+| --- | --- |
+| Source | World Bank Indicators API (`https://api.worldbank.org/v2`) |
+| Licence | CC BY 4.0 (World Bank open data terms) |
+| Access | Public, no key, JSON |
+| Cadence | Annual series; latest year when the claim gives none |
+| Coverage | Countries and aggregates (for example `WLD` for the world) |
+
+Indicators in v1 (`verdict.INDICATORS`): inflation, GDP growth,
+unemployment, population, GDP, GDP per capita, life expectancy and extreme
+poverty.
+
+## Verdict rules
+
+- `eq`: within 5 % is TRUE, within 20 % is MISLEADING, otherwise FALSE.
+- `gt`, `gte`, `lt`, `lte`: satisfied is TRUE; missed by at most 5 % is
+  MISLEADING; otherwise FALSE.
+- No data, unknown country or indicator outside the catalogue: CANNOT_VERIFY.
+  The agent never invents a number.
+
+## Example claims (real data, checked 2026-12-13)
+
+| Claim | World Bank value | Verdict |
+| --- | --- | --- |
+| Inflation in Peru was above 8% in 2022 | 8.33 % | TRUE |
+| World population passed 8 billion in 2022 | 7.989 billion | MISLEADING |
+| US unemployment was under 4% in 2023 | 3.64 % | TRUE |
+| Argentina's inflation was below 100% in 2023 | 133.5 % | FALSE |
+| Mexico's GDP grew 3.1% in 2023 | 3.11 % | TRUE |
+
+## Runtime
+
+The agent runs on `ai1-aws` and receives messages through the Agentverse
+mailbox. Configuration comes only from environment variables; names are listed
+in `.env.example`.
