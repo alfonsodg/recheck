@@ -81,3 +81,102 @@ async def test_real_extraction_scales_population() -> None:
     assert extraction.claim is not None
     assert extraction.claim.country == "WLD"
     assert extraction.claim.value == pytest.approx(8e9)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        (
+            '{"kind": "change", "indicator": "gdp_usd", "country": "USA", "start_year": 2000, '
+            '"end_year": 2023, "change_type": "multiple", "comparator": "gt", "value": 2}'
+        ),
+        (
+            '{"kind": "compare", "indicator": "inflation", "country": "PER", '
+            '"other_country": "CHL", "year": 2022, "comparator": "gt", "value": 1}'
+        ),
+        (
+            '{"kind": "rank", "indicator": "population", "country": "IND", "year": 2023, '
+            '"position": 1, "order": "highest"}'
+        ),
+    ],
+)
+def test_parse_claim_accepts_new_kinds(raw: str) -> None:
+    """Change, compare and rank claims validate with their own required fields."""
+    assert extractor.parse_claim(raw) is not None
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        (
+            '{"kind": "change", "indicator": "gdp_usd", "country": "USA", "end_year": 2023, '
+            '"change_type": "multiple", "comparator": "gt", "value": 2}'
+        ),
+        (
+            '{"kind": "compare", "indicator": "inflation", "country": "PER", "year": 2022, '
+            '"comparator": "gt"}'
+        ),
+        '{"kind": "rank", "indicator": "population", "country": "IND"}',
+    ],
+)
+def test_parse_claim_rejects_incomplete_kinds(raw: str) -> None:
+    """A kind without its required fields cannot be verified."""
+    assert extractor.parse_claim(raw) is None
+
+
+@needs_nebius
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("US GDP more than doubled between 2000 and 2023", "change"),
+        ("Peru had higher inflation than Chile in 2022", "compare"),
+        ("India was the most populous country in 2023", "rank"),
+    ],
+)
+async def test_real_extraction_of_new_kinds(text: str, kind: str) -> None:
+    """The live model recognises each claim kind."""
+    extraction = await extractor.extract(text)
+    assert extraction.claim is not None
+    assert extraction.claim.kind == kind
+
+
+def test_max_tokens_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LLM_MAX_TOKENS bounds the completion; reasoning models need headroom."""
+    monkeypatch.setenv("NEBIUS_API_KEY", "k")
+    monkeypatch.setenv("NEBIUS_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("NEBIUS_MODEL_ID", "m")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "900")
+    assert extractor.Settings.from_env().max_tokens == 900
+
+
+@pytest.mark.parametrize(
+    ("raw", "kind"),
+    [
+        (
+            (
+                '{"indicator": "gdp_usd", "country": "USA", "start_year": 2000, "end_year": 2023, '
+                '"change_type": "multiple", "comparator": "gt", "value": 2}'
+            ),
+            "change",
+        ),
+        (
+            (
+                '{"indicator": "inflation", "country": "PER", "other_country": "CHL", "year": 2022, '
+                '"comparator": "gt"}'
+            ),
+            "compare",
+        ),
+        ('{"indicator": "population", "country": "IND", "year": 2023, "position": 1}', "rank"),
+        (
+            (
+                '{"indicator": "inflation", "country": "PER", "year": 2022, "comparator": "gt", '
+                '"value": 8}'
+            ),
+            "value",
+        ),
+    ],
+)
+def test_missing_kind_is_inferred_from_fields(raw: str, kind: str) -> None:
+    """Models sometimes drop 'kind'; the fields that are present decide it."""
+    claim = extractor.parse_claim(raw)
+    assert claim is not None and claim.kind == kind

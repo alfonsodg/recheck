@@ -14,7 +14,7 @@ from typing import Literal
 
 import structlog
 from openai import AsyncOpenAI
-from pydantic import BaseModel, ValidationError, field_validator
+from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
 from recheck.verdict import INDICATORS
 
@@ -26,13 +26,36 @@ class ExtractorConfigError(RuntimeError):
 
 
 class Claim(BaseModel):
-    """A numeric claim the verdict module can check."""
+    """A numeric claim the verdict module can check (value, change, compare, rank)."""
 
+    kind: Literal["value", "change", "compare", "rank"] = "value"
     indicator: str
     country: str
     year: int | None = None
-    comparator: Literal["eq", "gt", "gte", "lt", "lte"]
-    value: float
+    comparator: Literal["eq", "gt", "gte", "lt", "lte"] = "eq"
+    value: float | None = None
+    other_country: str | None = None
+    start_year: int | None = None
+    end_year: int | None = None
+    change_type: Literal["percent", "absolute", "multiple"] | None = None
+    position: int | None = None
+    order: Literal["highest", "lowest"] = "highest"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _infer_kind(cls, data: object) -> object:
+        """Deduce a missing kind from the fields the model did return."""
+        if not isinstance(data, dict) or data.get("kind"):
+            return data
+        if data.get("start_year") is not None and data.get("end_year") is not None:
+            kind = "change"
+        elif data.get("other_country"):
+            kind = "compare"
+        elif data.get("position") is not None:
+            kind = "rank"
+        else:
+            kind = "value"
+        return {**data, "kind": kind}
 
     @field_validator("indicator")
     @classmethod
@@ -42,14 +65,30 @@ class Claim(BaseModel):
             raise ValueError("indicator outside the catalogue")
         return value
 
-    @field_validator("country")
+    @field_validator("country", "other_country")
     @classmethod
-    def _iso3(cls, value: str) -> str:
+    def _iso3(cls, value: str | None) -> str | None:
         """Country codes are three-letter ISO or World Bank aggregate codes."""
+        if value is None:
+            return None
         code = value.strip().upper()
         if len(code) != 3 or not code.isalpha():
             raise ValueError("country must be a 3-letter code")
         return code
+
+    @model_validator(mode="after")
+    def _required_per_kind(self) -> Claim:
+        """Each kind carries the fields its computation needs."""
+        required = {
+            "value": ("value",),
+            "change": ("start_year", "end_year", "change_type", "value"),
+            "compare": ("other_country",),
+            "rank": ("year",),
+        }[self.kind]
+        missing = [name for name in required if getattr(self, name) is None]
+        if missing:
+            raise ValueError(f"missing {', '.join(missing)} for {self.kind}")
+        return self
 
 
 @dataclass(frozen=True)
@@ -60,6 +99,7 @@ class Settings:
     base_url: str
     model_id: str
     timeout: float
+    max_tokens: int = 600
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -76,6 +116,7 @@ class Settings:
             base_url=values["NEBIUS_BASE_URL"],
             model_id=values["NEBIUS_MODEL_ID"],
             timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "12")),
+            max_tokens=int(os.getenv("LLM_MAX_TOKENS", "600")),
         )
 
 
@@ -95,18 +136,27 @@ class Extraction:
 
 
 def system_prompt() -> str:
-    """Instructions listing the catalogue the model must map the claim onto."""
+    """Instructions listing the catalogue and the claim kinds the model must use."""
     keys = ", ".join(
         f"{key} ({entry['label']}, {entry['unit']})" for key, entry in INDICATORS.items()
     )
     return (
-        "You turn a statistical claim into JSON with keys indicator, country, year, "
-        "comparator and value. indicator is one of: " + keys + ", or null if none fits. "
-        "country is the ISO 3166-1 alpha-3 code, or WLD for the world. year is an integer "
-        "or null. comparator is eq, gt, gte, lt or lte (above/more than = gt, at least = gte, "
-        "below/under = lt, about/was = eq). value is a plain number in the unit listed: "
-        "percent as a number (8% -> 8), people and US$ in full (8 billion -> 8000000000). "
-        "Answer with the JSON object only."
+        "You turn a statistical claim into one JSON object. indicator is one of: "
+        + keys
+        + ", or null if none fits. Countries are ISO 3166-1 alpha-3 codes (WLD = world). "
+        "comparator is eq, gt, gte, lt or lte (above/more than = gt, at least/passed = gte, "
+        "below/under = lt, about/was = eq). Numbers are plain: percent as a number "
+        "(8% -> 8), people and US$ in full (8 billion -> 8000000000). kind is one of: "
+        "value {indicator, country, year, comparator, value}; "
+        "change {indicator, country, start_year, end_year, change_type: percent|absolute|"
+        "multiple, comparator, value} (doubled -> multiple eq 2, more than doubled -> "
+        "multiple gt 2, grew 20% -> percent eq 20, fell -> absolute lt 0, rose 3 points -> "
+        "absolute eq 3); "
+        "compare {indicator, country, other_country, year, comparator, value: factor, "
+        "default 1} (higher than -> gt, twice as high as -> eq 2); "
+        "rank {indicator, country, year, position: 1 for the top, order: highest|lowest} "
+        "(the largest/most -> position 1 highest, second lowest -> position 2 lowest). "
+        "Always include kind. Answer with the JSON object only."
     )
 
 
@@ -126,7 +176,7 @@ async def extract(text: str, settings: Settings | None = None) -> Extraction:
     response = await client.chat.completions.create(
         model=cfg.model_id,
         temperature=0,
-        max_tokens=200,
+        max_tokens=cfg.max_tokens,
         response_format={"type": "json_object"},
         messages=[
             {"role": "system", "content": system_prompt()},
