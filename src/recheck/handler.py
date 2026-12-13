@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
 
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 log = structlog.get_logger("recheck.handler")
 
 AGENT_TITLE = "Recheck"
+_LEADING_MENTIONS = re.compile(r"^(?:@[\w.-]+\s*)+")
 
 
 class SpecialistResult(BaseModel):
@@ -37,7 +39,7 @@ def sla_seconds_from_env() -> float:
 
 
 def extract_user_text(items: Sequence[object]) -> str:
-    """Join the non-empty text parts of a chat message, skipping control frames."""
+    """Join the non-empty text parts of a message, skipping control frames and leading @mentions."""
     parts = [
         text.strip()
         for item in items
@@ -45,7 +47,7 @@ def extract_user_text(items: Sequence[object]) -> str:
         and isinstance(text := getattr(item, "text", None), str)
         and text.strip()
     ]
-    return "\n".join(parts)
+    return _LEADING_MENTIONS.sub("", "\n".join(parts)).strip()
 
 
 def format_reply(result: SpecialistResult, status: str) -> str:
