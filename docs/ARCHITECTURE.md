@@ -16,19 +16,26 @@
 
 Every step has a timeout; the whole reply stays under the 15 s guard.
 
-## Data source (v1)
+## Data sources
 
-| Item | Decision |
-| --- | --- |
-| Source | World Bank Indicators API (`https://api.worldbank.org/v2`) |
-| Licence | CC BY 4.0 (World Bank open data terms) |
-| Access | Public, no key, JSON |
-| Cadence | Annual series; latest year when the claim gives none |
-| Coverage | Countries and aggregates (for example `WLD` for the world) |
+| Item | World Bank | Our World in Data |
+| --- | --- | --- |
+| Access | JSON API, no key | CSV per chart, no key |
+| Host | `api.worldbank.org` | `ourworldindata.org` |
+| Licence | CC BY 4.0 | CC BY 4.0 |
+| Cadence | Annual | Annual (per dataset) |
+| Cited as | API URL of the figure | Chart of the country |
 
-Indicators in v1 (`verdict.INDICATORS`): inflation, GDP growth,
-unemployment, population, GDP, GDP per capita, life expectancy and extreme
-poverty.
+World Bank indicators: inflation, GDP growth, unemployment, population, GDP,
+GDP per capita, life expectancy and extreme poverty.
+
+Our World in Data indicators: CO2 emissions per capita and total, share of
+electricity from renewables, urban population share, homicide rate, child
+mortality, internet users share and electricity generation.
+
+Providers live in `src/recheck/sources.py`; the catalogue is
+`sources.INDICATORS`. Both modules are inlined into the VM script, and the VM
+egress allow-list is `api.worldbank.org` and `ourworldindata.org` only.
 
 ## Verdict rules
 
