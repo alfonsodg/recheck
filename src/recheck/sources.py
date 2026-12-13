@@ -148,3 +148,14 @@ def ranking(entry: dict, year: int) -> tuple[list[tuple[float, str]], str]:
         if year in series and len(iso) == 3 and not iso.startswith("OWID")
     ]
     return values, f"{OWID_GRAPHER}/{entry['code']}?tab=table&time={year}"
+
+
+def series(entry: dict, country: str, end_year: int, span: int = 10) -> list[list[float]]:
+    """Up to `span` yearly points ending at end_year, oldest first."""
+    start = end_year - span + 1
+    if entry["source"] == "owid":
+        points = owid_table(entry["code"]).get(OWID_WORLD if country == "WLD" else country, {})
+        return [[year, points[year]] for year in sorted(points) if start <= year <= end_year]
+    url = f"{WORLD_BANK_API}/country/{country}/indicator/{entry['code']}?format=json&date={start}:{end_year}"
+    rows = _wb_rows(url)
+    return sorted([int(r["date"]), float(r["value"])] for r in rows if r.get("value") is not None)

@@ -97,7 +97,7 @@ async def check_article(text: str, url: str | None = None) -> SpecialistResult:
     if not extraction.items:
         summary = (
             f"### Article check: {title}\n\nI found no claim I can check against "
-            f"World Bank data.\n\n{nebius_line(extraction)}"
+            f"open data.\n\n{nebius_line(extraction)}"
         )
         return _result(summary, extraction.model, started)
     checks = await sandbox.run_claims([claim.model_dump() for _, claim in extraction.items])

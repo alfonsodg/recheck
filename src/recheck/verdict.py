@@ -16,6 +16,7 @@ from recheck.sources import (  # noqa: F401 - re-exported for callers and tests
     fetch_value,
     observation,
     ranking,
+    series,
     source_url,
 )
 
@@ -54,6 +55,7 @@ def _value(params: dict, entry: dict) -> dict:
         "year": obs["year"],
         "gap": round(gap, 4),
         "source": obs["source"],
+        "series": series(entry, obs["country"], obs["year"]),
     }
 
 
@@ -73,7 +75,9 @@ def _change(params: dict, entry: dict) -> dict:
     source = end["source"]
     if entry["source"] == "wb":
         source = source.replace(f"date={end['year']}", f"date={start['year']}:{end['year']}")
+    span = min(max(end["year"] - start["year"] + 1, 2), 30)
     return {
+        "series": series(entry, country, end["year"], span),
         "verdict": label,
         "actual": actual,
         "change_type": kind,

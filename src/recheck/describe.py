@@ -33,6 +33,38 @@ def place(country: str, lang: str = "en") -> str:
     return tr("the world", lang) if country == "WLD" else country
 
 
+_BARS = "▁▂▃▄▅▆▇█"
+_PROVIDERS = {
+    "wb": ("World Bank", "Banco Mundial"),
+    "owid": ("Our World in Data", "Our World in Data"),
+}
+
+
+def sparkline(points: list[list[float]]) -> str:
+    """Text bar chart of a yearly series: first year, bars, last year."""
+    if len(points) < 2:
+        return ""
+    values = [float(value) for _, value in points]
+    low, high = min(values), max(values)
+    if high == low:
+        bars = _BARS[3] * len(values)
+    else:
+        bars = "".join(_BARS[round((v - low) / (high - low) * (len(_BARS) - 1))] for v in values)
+    return f"{int(points[0][0])} {bars} {int(points[-1][0])}"
+
+
+def provider(result: dict, lang: str = "en") -> str:
+    """Name of the data provider in the answer language."""
+    names = _PROVIDERS.get(str(result.get("provider", "wb")), _PROVIDERS["wb"])
+    return names[1] if lang == "es" else names[0]
+
+
+def _with_trend(sentence: str, result: dict) -> str:
+    """Append the series line when the result carries one."""
+    line = sparkline(result.get("series") or [])
+    return f"{sentence}\n\n`{line}`" if line else sentence
+
+
 def _change_text(value: float, change_type: str, unit: str, lang: str = "en") -> str:
     """Render a change as ×N, N % or N points / units."""
     if change_type == "multiple":
@@ -52,11 +84,12 @@ def _value(claim: Claim, result: dict) -> str:
     if lang == "es":
         return (
             f"Afirmación: {tr(result['indicator'], lang)} en {place(claim.country, lang)}, "
-            f"{year}, {claimed}. Valor del Banco Mundial para {result['year']}: **{figure}**."
+            f"{year}, {claimed}. Valor de {provider(result, lang)} para {result['year']}: "
+            f"**{figure}**."
         )
     return (
         f"Claim: {result['indicator']} in {place(claim.country)}, {year}, "
-        f"{claimed}. World Bank value for {result['year']}: **{figure}**."
+        f"{claimed}. {provider(result)} value for {result['year']}: **{figure}**."
     )
 
 
@@ -113,5 +146,5 @@ _SENTENCES = {"value": _value, "change": _change, "compare": _compare, "rank": _
 
 
 def explain(claim: Claim, result: dict) -> str:
-    """Explain the checked claim in one sentence."""
-    return _SENTENCES[claim.kind](claim, result)
+    """Explain the checked claim in one sentence, plus the trend when available."""
+    return _with_trend(_SENTENCES[claim.kind](claim, result), result)

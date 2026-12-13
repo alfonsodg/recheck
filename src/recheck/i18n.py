@@ -56,15 +56,16 @@ ES = {
     "Article check": "Verificación del artículo",
     "your text": "tu texto",
     "claims checked": "afirmaciones verificadas",
-    "I found no claim I can check against World Bank data.": (
-        "No encontré afirmaciones que pueda contrastar con datos del Banco Mundial."
+    "I found no claim I can check against open data.": (
+        "No encontré afirmaciones que pueda contrastar con datos abiertos."
     ),
     "I could not open that page": "No pude abrir esa página",
     "Paste the article text and I will check it.": "Pega el texto del artículo y lo verificaré.",
     "coverage": (
-        "Puedo verificar inflación, crecimiento del PIB, desempleo, población, PIB, "
-        "PIB per cápita, esperanza de vida y pobreza extrema de cualquier país, "
-        "con datos abiertos del Banco Mundial."
+        "Puedo verificar inflación, PIB, desempleo, población, esperanza de vida, pobreza, "
+        "emisiones de CO2, electricidad renovable, población urbana, homicidios, mortalidad "
+        "infantil, uso de internet y electricidad de cualquier país, con datos abiertos del "
+        "Banco Mundial y Our World in Data."
     ),
 }
 

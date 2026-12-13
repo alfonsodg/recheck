@@ -22,8 +22,10 @@ log = structlog.get_logger("recheck.pipeline")
 Extract = Callable[[str], Awaitable[Extraction]]
 
 _COVERAGE = (
-    "I can check inflation, GDP growth, unemployment, population, GDP, GDP per capita, "
-    "life expectancy and extreme poverty for any country, from World Bank open data."
+    "I can check inflation, GDP, unemployment, population, life expectancy, poverty, "
+    "CO2 emissions, renewable electricity, urban population, homicides, child mortality, "
+    "internet use and electricity for any country, from World Bank and Our World in Data "
+    "open data."
 )
 
 
