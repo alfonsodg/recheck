@@ -1,0 +1,11 @@
+# systemd user unit: one end-to-end self-test run (started by the timer).
+[Unit]
+Description=Recheck daily self-test
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Devel/recheck
+EnvironmentFile=%h/.config/ai-agents/recheck.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=SELFTEST_LOG=%h/Devel/recheck-run/selftest.jsonl
+ExecStart=%h/.local/bin/uv run recheck-selftest

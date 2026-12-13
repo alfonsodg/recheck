@@ -30,6 +30,7 @@ packages = ["src/recheck"]
 
 [project.scripts]
 recheck-agent = "recheck.agent:main"
+recheck-selftest = "recheck.selftest:main"
 
 [tool.ruff]
 line-length = 100

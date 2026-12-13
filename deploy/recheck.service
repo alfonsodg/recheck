@@ -1,0 +1,17 @@
+# systemd user unit: keeps the agent running, restarts it on failure.
+[Unit]
+Description=Recheck uAgents agent
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/Devel/recheck
+EnvironmentFile=%h/.config/ai-agents/recheck.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/uv run recheck-agent
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

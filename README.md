@@ -45,4 +45,8 @@ make run
 Tests use real open data. The Nebius and Luxor tests run only when their keys
 are set.
 
+The node supervises the agent with systemd (`deploy/`).
+`uv run recheck-selftest` replays five example claims and exits 1 on
+failure.
+
 Documentation: `docs/STANDARDS.md` and `docs/ARCHITECTURE.md`.

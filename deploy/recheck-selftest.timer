@@ -1,0 +1,10 @@
+# systemd user timer: self-test every day at 06:00 server time.
+[Unit]
+Description=Recheck daily self-test timer
+
+[Timer]
+OnCalendar=*-*-* 06:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
