@@ -7,6 +7,7 @@ shows as runtime proof.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import time
@@ -118,6 +119,16 @@ class Settings:
             model_id=values["NEBIUS_MODEL_ID"],
             timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "12")),
             max_tokens=int(os.getenv("LLM_MAX_TOKENS", "600")),
+        )
+
+    @classmethod
+    def for_article(cls) -> Settings:
+        """Settings for article extraction: own model and budget when configured."""
+        base = cls.from_env()
+        return dataclasses.replace(
+            base,
+            model_id=os.getenv("NEBIUS_ARTICLE_MODEL_ID", "").strip() or base.model_id,
+            max_tokens=int(os.getenv("LLM_ARTICLE_MAX_TOKENS", str(base.max_tokens))),
         )
 
 
@@ -240,7 +251,7 @@ def parse_claims(raw: str, limit: int) -> list[tuple[str, Claim]]:
 
 async def extract_article(text: str, settings: Settings | None = None) -> ArticleExtraction:
     """Find up to ARTICLE_MAX_CLAIMS checkable claims in an article text."""
-    cfg = settings or Settings.from_env()
+    cfg = settings or Settings.for_article()
     limit = int(os.getenv("ARTICLE_MAX_CLAIMS", "3"))
     max_chars = int(os.getenv("ARTICLE_MAX_CHARS", "6000"))
     raw, model, latency, tokens = await _complete(cfg, article_prompt(limit), text[:max_chars])

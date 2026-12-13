@@ -74,7 +74,7 @@ def build_script(params: dict | list, module: ModuleType = verdict) -> str:
     call = "[main(p) for p in PARAMS]" if isinstance(params, list) else "main(PARAMS)"
     return (
         inspect.getsource(module)
-        + f"\n\nPARAMS = json.loads({payload!r})\n\n"
+        + f"\n\nimport json  # noqa: E402\n\nPARAMS = json.loads({payload!r})\n\n"
         + f'if __name__ == "__main__":\n    print(json.dumps({call}))\n'
     )
 

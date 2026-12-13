@@ -212,3 +212,17 @@ async def test_real_article_extraction() -> None:
     assert 2 <= len(extraction.items) <= 3
     assert all(quote for quote, _ in extraction.items)
     assert {claim.indicator for _, claim in extraction.items} <= {"inflation", "population"}
+
+
+def test_article_settings_use_their_own_model_and_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Articles may use another model and a larger token budget; both fall back."""
+    monkeypatch.setenv("NEBIUS_API_KEY", "k")
+    monkeypatch.setenv("NEBIUS_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("NEBIUS_MODEL_ID", "single-model")
+    monkeypatch.delenv("NEBIUS_ARTICLE_MODEL_ID", raising=False)
+    monkeypatch.delenv("LLM_ARTICLE_MAX_TOKENS", raising=False)
+    assert extractor.Settings.for_article().model_id == "single-model"
+    monkeypatch.setenv("NEBIUS_ARTICLE_MODEL_ID", "article-model")
+    monkeypatch.setenv("LLM_ARTICLE_MAX_TOKENS", "2500")
+    cfg = extractor.Settings.for_article()
+    assert cfg.model_id == "article-model" and cfg.max_tokens == 2500
