@@ -12,6 +12,7 @@ import json
 import os
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal
 
 import structlog
@@ -225,15 +226,23 @@ def article_prompt(limit: int) -> str:
     return (
         system_prompt().replace("Always include kind. Answer with the JSON object only.", "")
         + f' The user message is an article. Return {{"claims": [...]}} with at most '
-        f"{limit} claims that fit the catalogue, most important first. Each claim has the "
+        f"{limit + 2} claims that fit the catalogue, most important first. Each claim has the "
         "fields above plus quote: the exact sentence from the article. Use the year the "
-        "article states for the figure; if none, null. Skip forecasts and opinions. "
+        "article states for the figure; if none, null. Skip forecasts, projections, "
+        f"estimates for {datetime.now(UTC).year} or later, and opinions. "
         'Return {"claims": []} when nothing fits. Always include kind.'
     )
 
 
-def parse_claims(raw: str, limit: int) -> list[tuple[str, Claim]]:
-    """Validate each listed claim, dropping the ones that do not fit."""
+def is_projection(claim: Claim, current_year: int) -> bool:
+    """A claim about the current or a future year cannot be in annual statistics yet."""
+    years = [claim.year, claim.start_year, claim.end_year]
+    return any(year is not None and year >= current_year for year in years)
+
+
+def parse_claims(raw: str, limit: int, current_year: int | None = None) -> list[tuple[str, Claim]]:
+    """Validate each listed claim, dropping projections and the ones that do not fit."""
+    year_now = current_year or datetime.now(UTC).year
     try:
         listed = json.loads(raw).get("claims", [])
     except json.JSONDecodeError, AttributeError:
@@ -244,7 +253,7 @@ def parse_claims(raw: str, limit: int) -> list[tuple[str, Claim]]:
             continue
         quote = str(entry.pop("quote", "")).strip()
         claim = parse_claim(json.dumps(entry))
-        if claim is not None:
+        if claim is not None and not is_projection(claim, year_now):
             items.append((quote, claim))
     return items[:limit]
 
