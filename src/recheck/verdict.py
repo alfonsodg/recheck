@@ -16,6 +16,7 @@ from recheck.sources import (  # noqa: F401 - re-exported for callers and tests
     fetch_value,
     observation,
     ranking,
+    series,
     source_url,
 )
 
@@ -44,6 +45,14 @@ def judge(comparator: str, claimed: float, actual: float) -> tuple[str, float]:
     return ("MISLEADING" if gap <= CLOSE_GAP else "FALSE"), gap
 
 
+def _trend(entry: dict, country: str, end_year: int, span: int = 10) -> list:
+    """Optional series for the answer; any failure returns an empty trend."""
+    try:
+        return series(entry, country, end_year, span)
+    except Exception:  # noqa: BLE001 - the trend must never cost the verdict
+        return []
+
+
 def _value(params: dict, entry: dict) -> dict:
     """A single figure against a threshold."""
     obs = observation(entry, str(params["country"]).upper(), params.get("year"))
@@ -54,6 +63,7 @@ def _value(params: dict, entry: dict) -> dict:
         "year": obs["year"],
         "gap": round(gap, 4),
         "source": obs["source"],
+        "series": _trend(entry, obs["country"], obs["year"]),
     }
 
 
@@ -73,7 +83,9 @@ def _change(params: dict, entry: dict) -> dict:
     source = end["source"]
     if entry["source"] == "wb":
         source = source.replace(f"date={end['year']}", f"date={start['year']}:{end['year']}")
+    span = min(max(end["year"] - start["year"] + 1, 2), 30)
     return {
+        "series": _trend(entry, country, end["year"], span),
         "verdict": label,
         "actual": actual,
         "change_type": kind,
