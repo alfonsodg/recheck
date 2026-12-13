@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from recheck import pipeline
+from recheck import describe, pipeline
 from recheck.extractor import Claim, Extraction
 from recheck.sandbox import SandboxRun
 
@@ -58,9 +58,9 @@ def test_render_cannot_verify_never_shows_a_number() -> None:
 
 def test_format_number_scales_large_values() -> None:
     """Large counts are shown in billions or millions."""
-    assert pipeline.format_number(7988550201, "people") == "7.99 billion people"
-    assert pipeline.format_number(126_000_000, "people") == "126.00 million people"
-    assert pipeline.format_number(3.638, "%") == "3.64 %"
+    assert describe.format_number(7988550201, "people") == "7.99 billion people"
+    assert describe.format_number(126_000_000, "people") == "126.00 million people"
+    assert describe.format_number(3.638, "%") == "3.64 %"
 
 
 async def test_unparseable_claim_is_cannot_verify() -> None:
@@ -85,6 +85,10 @@ async def test_unparseable_claim_is_cannot_verify() -> None:
         ("US unemployment was under 4% in 2023", "TRUE"),
         ("Argentina's inflation was below 100% in 2023", "FALSE"),
         ("Mexico's GDP grew 3.1% in 2023", "TRUE"),
+        ("US GDP more than doubled between 2000 and 2023", "TRUE"),
+        ("Peru had higher inflation than Chile in 2022", "FALSE"),
+        ("India was the most populous country in 2023", "TRUE"),
+        ("Argentina had the highest inflation in the world in 2023", "MISLEADING"),
     ],
 )
 async def test_live_end_to_end_under_deadline(text: str, expected: str) -> None:

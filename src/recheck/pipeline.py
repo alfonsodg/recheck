@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 import structlog
 
 from recheck import extractor, sandbox
+from recheck.describe import explain
 from recheck.extractor import Claim, Extraction
 from recheck.handler import AGENT_TITLE, SpecialistResult
 from recheck.sandbox import SandboxRun
@@ -23,24 +24,10 @@ _LABELS = {
     "MISLEADING": "⚠️ **MISLEADING**",
     "CANNOT_VERIFY": "❔ **CANNOT VERIFY**",
 }
-_WORDS = {"eq": "was", "gt": "above", "gte": "at least", "lt": "below", "lte": "at most"}
 _COVERAGE = (
     "I can check inflation, GDP growth, unemployment, population, GDP, GDP per capita, "
     "life expectancy and extreme poverty for any country, from World Bank open data."
 )
-
-
-def format_number(value: float, unit: str) -> str:
-    """Human-readable figure with its unit."""
-    for size, word in ((1e12, "trillion"), (1e9, "billion"), (1e6, "million")):
-        if abs(value) >= size:
-            return f"{value / size:.2f} {word} {unit}"
-    return f"{value:.2f} {unit}"
-
-
-def _place(country: str) -> str:
-    """Readable place name for World Bank aggregates; ISO codes stay as they are."""
-    return "the world" if country == "WLD" else country
 
 
 def nebius_line(extraction: Extraction) -> str:
@@ -55,17 +42,11 @@ def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
     """Markdown answer: verdict, real figure, source and runtime proofs."""
     result = run.result
     label = str(result.get("verdict", "CANNOT_VERIFY"))
-    unit = str(result.get("unit", ""))
-    claimed = f"{_WORDS[claim.comparator]} {format_number(claim.value, unit)}"
     lines = [f"{_LABELS.get(label, _LABELS['CANNOT_VERIFY'])}", ""]
     if label == "CANNOT_VERIFY":
         lines.append(f"I could not check this claim: {result.get('reason', 'no data')}.")
     else:
-        figure = format_number(float(result["actual"]), unit)
-        lines.append(
-            f"Claim: {result['indicator']} in {_place(claim.country)}, {claim.year or 'latest'}, "
-            f"{claimed}. World Bank value for {result['year']}: **{figure}**."
-        )
+        lines.append(explain(claim, result))
     if result.get("source"):
         lines += ["", f"Source: {result['source']}"]
     lines += [
