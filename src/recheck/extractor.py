@@ -19,6 +19,7 @@ import structlog
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
+from recheck.i18n import normalize
 from recheck.verdict import INDICATORS
 
 log = structlog.get_logger("recheck.extractor")
@@ -43,6 +44,13 @@ class Claim(BaseModel):
     change_type: Literal["percent", "absolute", "multiple"] | None = None
     position: int | None = None
     order: Literal["highest", "lowest"] = "highest"
+    language: str = "en"
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _language(cls, value: object) -> str:
+        """Unsupported or missing languages fall back to English."""
+        return normalize(value)
 
     @model_validator(mode="before")
     @classmethod
@@ -169,7 +177,8 @@ def system_prompt() -> str:
         "default 1} (higher than -> gt, twice as high as -> eq 2); "
         "rank {indicator, country, year, position: 1 for the top, order: highest|lowest} "
         "(the largest/most -> position 1 highest, second lowest -> position 2 lowest). "
-        "Always include kind. Answer with the JSON object only."
+        "Always include kind. Always include language: the ISO 639-1 code of the claim text "
+        "(en or es). Answer with the JSON object only."
     )
 
 
@@ -224,7 +233,7 @@ class ArticleExtraction:
 def article_prompt(limit: int) -> str:
     """Instructions to list the checkable claims of an article."""
     return (
-        system_prompt().replace("Always include kind. Answer with the JSON object only.", "")
+        system_prompt().replace("Answer with the JSON object only.", "")
         + f' The user message is an article. Return {{"claims": [...]}} with at most '
         f"{limit + 2} claims that fit the catalogue, most important first. Each claim has the "
         "fields above plus quote: the exact sentence from the article. Use the year the "

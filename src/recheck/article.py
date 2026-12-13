@@ -12,9 +12,10 @@ from collections import Counter
 import structlog
 
 from recheck import extractor, sandbox
-from recheck.describe import LABELS, explain
+from recheck.describe import LABELS, explain, label
 from recheck.extractor import ArticleExtraction, Claim
 from recheck.handler import AGENT_TITLE, SpecialistResult
+from recheck.i18n import tr
 from recheck.sandbox import SandboxRun
 
 log = structlog.get_logger("recheck.article")
@@ -35,14 +36,14 @@ def nebius_line(extraction: ArticleExtraction) -> str:
 
 def _claim_block(index: int, quote: str, claim: Claim, result: dict) -> list[str]:
     """Lines for one checked claim: verdict, quote, explanation and source."""
-    label = str(result.get("verdict", "CANNOT_VERIFY"))
-    lines = [f"**{index}.** {LABELS.get(label, LABELS['CANNOT_VERIFY'])}", f"> {quote}"]
-    if label == "CANNOT_VERIFY":
-        lines.append(f"Not checked: {result.get('reason', 'no data')}.")
+    verdict, lang = str(result.get("verdict", "CANNOT_VERIFY")), claim.language
+    lines = [f"**{index}.** {label(verdict, lang)}", f"> {quote}"]
+    if verdict == "CANNOT_VERIFY":
+        lines.append(f"{tr('Not checked', lang)}: {result.get('reason', 'no data')}.")
     else:
         lines.append(explain(claim, result))
     if result.get("source"):
-        lines.append(f"Source: {result['source']}")
+        lines.append(f"{tr('Source', lang)}: {result['source']}")
     return lines + [""]
 
 
@@ -52,8 +53,14 @@ def render(
     """Markdown report for an article: summary, one block per claim, proofs."""
     results = checks.result.get("results", [])
     counts = Counter(str(r.get("verdict", "CANNOT_VERIFY")) for r in results)
-    summary = ", ".join(f"{n} {label.replace('_', ' ')}" for label, n in counts.items())
-    lines = [f"### Article check: {title}", "", f"{len(results)} claims checked: {summary}.", ""]
+    lang = extraction.items[0][1].language if extraction.items else "en"
+    summary = ", ".join(f"{n} {name.replace('_', ' ')}" for name, n in counts.items())
+    lines = [
+        f"### {tr('Article check', lang)}: {title}",
+        "",
+        f"{len(results)} {tr('claims checked', lang)}: {summary}.",
+        "",
+    ]
     for index, ((quote, claim), result) in enumerate(
         zip(extraction.items, results, strict=True), 1
     ):

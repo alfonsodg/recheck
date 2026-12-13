@@ -11,8 +11,10 @@ import structlog
 from recheck import article, extractor, page, sandbox
 from recheck.describe import LABELS as _LABELS
 from recheck.describe import explain
+from recheck.describe import label as _label
 from recheck.extractor import Claim, Extraction
 from recheck.handler import AGENT_TITLE, SpecialistResult
+from recheck.i18n import tr
 from recheck.sandbox import SandboxRun
 
 log = structlog.get_logger("recheck.pipeline")
@@ -36,14 +38,16 @@ def nebius_line(extraction: Extraction) -> str:
 def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
     """Markdown answer: verdict, real figure, source and runtime proofs."""
     result = run.result
-    label = str(result.get("verdict", "CANNOT_VERIFY"))
-    lines = [f"{_LABELS.get(label, _LABELS['CANNOT_VERIFY'])}", ""]
-    if label == "CANNOT_VERIFY":
-        lines.append(f"I could not check this claim: {result.get('reason', 'no data')}.")
+    verdict, lang = str(result.get("verdict", "CANNOT_VERIFY")), claim.language
+    lines = [_label(verdict, lang), ""]
+    if verdict == "CANNOT_VERIFY":
+        lines.append(
+            f"{tr('I could not check this claim', lang)}: {result.get('reason', 'no data')}."
+        )
     else:
         lines.append(explain(claim, result))
     if result.get("source"):
-        lines += ["", f"Source: {result['source']}"]
+        lines += ["", f"{tr('Source', lang)}: {result['source']}"]
     lines += [
         "",
         f"`{nebius_line(extraction)}`",
@@ -52,7 +56,7 @@ def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
     ]
     code_url = os.getenv("RECHECK_CODE_URL", "").strip()
     if code_url:
-        lines += ["", f"Code run in the sandbox: {code_url}"]
+        lines += ["", f"{tr('Code run in the sandbox', lang)}: {code_url}"]
     return "\n".join(lines)
 
 
