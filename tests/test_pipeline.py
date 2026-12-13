@@ -95,3 +95,25 @@ async def test_live_end_to_end_under_deadline(text: str, expected: str) -> None:
     assert f"**{expected}**" in result.summary
     assert "api.worldbank.org" in result.summary
     assert elapsed < 15
+
+
+def test_render_formats_the_claimed_value_with_its_unit() -> None:
+    """Large claimed values are written like the real figure, never in e-notation."""
+    claim = Claim(indicator="population", country="WLD", year=2022, comparator="gt", value=8e9)
+    run = SandboxRun(
+        "s",
+        0,
+        1,
+        "",
+        "",
+        {
+            **RUN.result,
+            "verdict": "MISLEADING",
+            "actual": 7988550201,
+            "unit": "people",
+            "indicator": "Population",
+        },
+    )
+    text = pipeline.render(claim, EXTRACTION, run)
+    assert "above 8.00 billion people" in text
+    assert "e+09" not in text

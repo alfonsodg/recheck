@@ -50,12 +50,13 @@ def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
     """Markdown answer: verdict, real figure, source and runtime proofs."""
     result = run.result
     label = str(result.get("verdict", "CANNOT_VERIFY"))
-    claimed = f"{_WORDS[claim.comparator]} {claim.value:g}"
+    unit = str(result.get("unit", ""))
+    claimed = f"{_WORDS[claim.comparator]} {format_number(claim.value, unit)}"
     lines = [f"{_LABELS.get(label, _LABELS['CANNOT_VERIFY'])}", ""]
     if label == "CANNOT_VERIFY":
         lines.append(f"I could not check this claim: {result.get('reason', 'no data')}.")
     else:
-        figure = format_number(float(result["actual"]), str(result["unit"]))
+        figure = format_number(float(result["actual"]), unit)
         lines.append(
             f"Claim: {result['indicator']} in {claim.country}, {claim.year or 'latest'}, "
             f"{claimed}. World Bank value for {result['year']}: **{figure}**."
