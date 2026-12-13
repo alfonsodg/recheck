@@ -68,3 +68,17 @@ def test_explain_names_the_provider_and_shows_the_trend() -> None:
     assert "Our World in Data value for 2022" in text
     assert "World Bank" not in text
     assert "2021 ▁█ 2022" in text
+
+
+def test_series_failure_keeps_the_verdict(monkeypatch) -> None:
+    """The trend is optional: a failing series request leaves the verdict intact."""
+
+    def broken(*_args: object, **_kwargs: object) -> list:
+        """Simulate the series endpoint being unreachable."""
+        raise OSError("network down")
+
+    monkeypatch.setattr(verdict, "series", broken)
+    result = verdict.main(
+        {"indicator": "inflation", "country": "PER", "year": 2022, "comparator": "gt", "value": 8}
+    )
+    assert result["verdict"] == "TRUE" and result["series"] == []
