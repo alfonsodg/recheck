@@ -77,3 +77,24 @@ def test_sla_seconds_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for bad in ("abc", "-1", "0"):
         monkeypatch.setenv("AGENT_SLA_SECONDS", bad)
         assert handler.sla_seconds_from_env() == 15.0
+
+
+def test_extract_user_text_strips_leading_mentions() -> None:
+    """ASI:One prefixes @agent1q... or @handle mentions; they are not part of the claim."""
+    address = "@agent1qfj0l6tu6m6fyh5uuh5h2nta607yf96vz02tfh7x9c3fxk6suj8lyj0r83p"
+    items = [SimpleNamespace(type="text", text=f"{address} Inflation in Peru was above 8%")]
+    assert handler.extract_user_text(items) == "Inflation in Peru was above 8%"
+    items = [SimpleNamespace(type="text", text="@recheck-ai  @other check 3% growth")]
+    assert handler.extract_user_text(items) == "check 3% growth"
+
+
+def test_mention_only_message_is_empty() -> None:
+    """A message that only mentions the agent carries no claim."""
+    items = [SimpleNamespace(type="text", text="@recheck-ai")]
+    assert handler.extract_user_text(items) == ""
+
+
+def test_inner_at_sign_is_kept() -> None:
+    """An @ inside the claim (e.g. an email or handle quoted later) is preserved."""
+    items = [SimpleNamespace(type="text", text="Did @who say GDP grew 5%?")]
+    assert handler.extract_user_text(items) == "Did @who say GDP grew 5%?"
