@@ -41,6 +41,22 @@ class Claim(BaseModel):
     position: int | None = None
     order: Literal["highest", "lowest"] = "highest"
 
+    @model_validator(mode="before")
+    @classmethod
+    def _infer_kind(cls, data: object) -> object:
+        """Deduce a missing kind from the fields the model did return."""
+        if not isinstance(data, dict) or data.get("kind"):
+            return data
+        if data.get("start_year") is not None and data.get("end_year") is not None:
+            kind = "change"
+        elif data.get("other_country"):
+            kind = "compare"
+        elif data.get("position") is not None:
+            kind = "rank"
+        else:
+            kind = "value"
+        return {**data, "kind": kind}
+
     @field_validator("indicator")
     @classmethod
     def _known_indicator(cls, value: str) -> str:
@@ -140,7 +156,7 @@ def system_prompt() -> str:
         "default 1} (higher than -> gt, twice as high as -> eq 2); "
         "rank {indicator, country, year, position: 1 for the top, order: highest|lowest} "
         "(the largest/most -> position 1 highest, second lowest -> position 2 lowest). "
-        "Answer with the JSON object only."
+        "Always include kind. Answer with the JSON object only."
     )
 
 

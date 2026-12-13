@@ -147,3 +147,36 @@ def test_max_tokens_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NEBIUS_MODEL_ID", "m")
     monkeypatch.setenv("LLM_MAX_TOKENS", "900")
     assert extractor.Settings.from_env().max_tokens == 900
+
+
+@pytest.mark.parametrize(
+    ("raw", "kind"),
+    [
+        (
+            (
+                '{"indicator": "gdp_usd", "country": "USA", "start_year": 2000, "end_year": 2023, '
+                '"change_type": "multiple", "comparator": "gt", "value": 2}'
+            ),
+            "change",
+        ),
+        (
+            (
+                '{"indicator": "inflation", "country": "PER", "other_country": "CHL", "year": 2022, '
+                '"comparator": "gt"}'
+            ),
+            "compare",
+        ),
+        ('{"indicator": "population", "country": "IND", "year": 2023, "position": 1}', "rank"),
+        (
+            (
+                '{"indicator": "inflation", "country": "PER", "year": 2022, "comparator": "gt", '
+                '"value": 8}'
+            ),
+            "value",
+        ),
+    ],
+)
+def test_missing_kind_is_inferred_from_fields(raw: str, kind: str) -> None:
+    """Models sometimes drop 'kind'; the fields that are present decide it."""
+    claim = extractor.parse_claim(raw)
+    assert claim is not None and claim.kind == kind
