@@ -117,3 +117,21 @@ async def test_real_batch_of_claims_in_one_vm() -> None:
     ]
     run = await sandbox.run_claims(items)
     assert [r["verdict"] for r in run.result["results"]] == ["TRUE", "TRUE"]
+
+
+def test_script_inlines_sources_and_verdict() -> None:
+    """The VM script carries both modules, one future import, no package imports."""
+    script = sandbox.build_script({"indicator": "co2_per_capita"})
+    assert "def owid_table(" in script and "def judge(" in script
+    assert script.count("from __future__ import annotations") == 1
+    assert "from recheck" not in script
+    compile(script, "recheck_job.py", "exec")
+
+
+def test_default_egress_covers_both_data_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without LUXOR_ALLOW_DOMAINS the VM can reach World Bank and OWID only."""
+    monkeypatch.delenv("LUXOR_ALLOW_DOMAINS", raising=False)
+    assert sandbox.Settings.from_env().allow_domains == [
+        "api.worldbank.org",
+        "ourworldindata.org",
+    ]

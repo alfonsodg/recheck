@@ -12,6 +12,7 @@ import dataclasses
 import inspect
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from types import ModuleType
@@ -20,11 +21,12 @@ from urllib.parse import urlparse
 import structlog
 from luxor_ai import Sandbox, WaitReadyFailedError
 
-from recheck import page, verdict
+from recheck import page, sources, verdict
 
 log = structlog.get_logger("recheck.sandbox")
 
 SCRIPT_NAME = "recheck_job.py"
+DATA_HOSTS = ("api.worldbank.org", "ourworldindata.org")
 
 
 class SandboxError(RuntimeError):
@@ -38,7 +40,7 @@ class Settings:
     create_timeout: float = 10.0
     exec_timeout: float = 10.0
     max_duration: int = 120
-    allow_domains: list[str] = field(default_factory=lambda: ["api.worldbank.org"])
+    allow_domains: list[str] = field(default_factory=lambda: list(DATA_HOSTS))
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -48,8 +50,7 @@ class Settings:
             create_timeout=float(os.getenv("LUXOR_CREATE_TIMEOUT_SECONDS", "10")),
             exec_timeout=float(os.getenv("LUXOR_EXEC_TIMEOUT_SECONDS", "10")),
             max_duration=int(os.getenv("LUXOR_MAX_DURATION_SECONDS", "120")),
-            allow_domains=[d.strip() for d in domains.split(",") if d.strip()]
-            or ["api.worldbank.org"],
+            allow_domains=[d.strip() for d in domains.split(",") if d.strip()] or list(DATA_HOSTS),
         )
 
 
@@ -65,15 +66,36 @@ class SandboxRun:
     result: dict = field(default_factory=dict)
 
 
-def build_script(params: dict | list, module: ModuleType = verdict) -> str:
-    """Return the script run in the VM: a stdlib module plus its parameters.
+def module_source(modules: tuple[ModuleType, ...]) -> str:
+    """Concatenate stdlib modules into one script body.
+
+    Intra-package imports are removed (the code is inlined) and only the first
+    module keeps its `from __future__` line, which must stay at the top.
+    """
+    parts: list[str] = []
+    for index, module in enumerate(modules):
+        source = re.sub(
+            r"^from recheck\.\w+ import \([^)]*\)\n",
+            "",
+            inspect.getsource(module),
+            flags=re.MULTILINE,
+        )
+        source = re.sub(r"^from recheck\.\w+ import .*\n", "", source, flags=re.MULTILINE)
+        if index:
+            source = source.replace("from __future__ import annotations\n", "")
+        parts.append(source)
+    return "\n\n".join(parts)
+
+
+def build_script(params: dict | list, modules: tuple[ModuleType, ...] = (sources, verdict)) -> str:
+    """Return the script run in the VM: stdlib modules plus the parameters.
 
     A list of parameters runs main() once per item and prints a JSON list.
     """
     payload = json.dumps(params, sort_keys=True)
     call = "[main(p) for p in PARAMS]" if isinstance(params, list) else "main(PARAMS)"
     return (
-        inspect.getsource(module)
+        module_source(modules)
         + f"\n\nimport json  # noqa: E402\n\nPARAMS = json.loads({payload!r})\n\n"
         + f'if __name__ == "__main__":\n    print(json.dumps({call}))\n'
     )
@@ -157,7 +179,7 @@ async def fetch_page(url: str, settings: Settings | None = None) -> SandboxRun:
     base = settings or Settings.from_env()
     scoped = dataclasses.replace(base, allow_domains=page_domains(url))
     max_chars = int(os.getenv("ARTICLE_MAX_CHARS", "6000"))
-    script = build_script({"url": url, "max_chars": max_chars}, module=page)
+    script = build_script({"url": url, "max_chars": max_chars}, modules=(page,))
     run = await run_python(script, scoped)
     if run.exit_code != 0:
         raise SandboxError(f"page fetch exited with code {run.exit_code}")
