@@ -138,3 +138,12 @@ async def test_real_extraction_of_new_kinds(text: str, kind: str) -> None:
     extraction = await extractor.extract(text)
     assert extraction.claim is not None
     assert extraction.claim.kind == kind
+
+
+def test_max_tokens_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LLM_MAX_TOKENS bounds the completion; reasoning models need headroom."""
+    monkeypatch.setenv("NEBIUS_API_KEY", "k")
+    monkeypatch.setenv("NEBIUS_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("NEBIUS_MODEL_ID", "m")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "900")
+    assert extractor.Settings.from_env().max_tokens == 900

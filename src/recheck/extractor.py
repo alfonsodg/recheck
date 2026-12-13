@@ -83,6 +83,7 @@ class Settings:
     base_url: str
     model_id: str
     timeout: float
+    max_tokens: int = 600
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -99,6 +100,7 @@ class Settings:
             base_url=values["NEBIUS_BASE_URL"],
             model_id=values["NEBIUS_MODEL_ID"],
             timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "12")),
+            max_tokens=int(os.getenv("LLM_MAX_TOKENS", "600")),
         )
 
 
@@ -158,7 +160,7 @@ async def extract(text: str, settings: Settings | None = None) -> Extraction:
     response = await client.chat.completions.create(
         model=cfg.model_id,
         temperature=0,
-        max_tokens=200,
+        max_tokens=cfg.max_tokens,
         response_format={"type": "json_object"},
         messages=[
             {"role": "system", "content": system_prompt()},
