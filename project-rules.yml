@@ -69,6 +69,7 @@ stack:
     uagents-core: "0.4.12"
     pydantic: "2.14.4"
     luxor-ai: "1.12.0"
+    aiohttp: "3.14.5"
     structlog: "26.1.0"
     pytest: "9.2.0"
     pytest-asyncio: "1.5.0"
