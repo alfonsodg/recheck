@@ -84,7 +84,7 @@ async def test_live_pasted_article() -> None:
 
 
 @live
-async def test_live_article_link() -> None:
+async def test_live_article_link(full_network: None) -> None:
     """A real link is fetched in a VM and its claims are checked under 15 s."""
     started = time.perf_counter()
     result = await pipeline.check("check https://en.wikipedia.org/wiki/Economy_of_Peru")
@@ -94,9 +94,22 @@ async def test_live_article_link() -> None:
 
 
 @live
-async def test_live_blocked_link_asks_for_text() -> None:
+async def test_live_blocked_link_asks_for_text(full_network: None) -> None:
     """A site that refuses bots gets an honest answer, not a guess."""
     result = await pipeline.check(
         "https://www.imf.org/en/News/Articles/2023/11/15/pr23397-argentina"
     )
     assert "could not open that page" in result.summary
+
+
+async def test_links_under_restricted_network_ask_for_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When the VM cannot browse, a link gets an honest 'paste the text' answer."""
+    from recheck import sandbox
+
+    async def restricted(_url: str) -> None:
+        """Simulate a workspace without purchased credits."""
+        raise sandbox.NetworkRestricted("credits")
+
+    monkeypatch.setattr(sandbox, "fetch_page", restricted)
+    result = await article.check_article("see https://example.org/a", "https://example.org/a")
+    assert "cannot open links right now" in result.summary
