@@ -54,11 +54,34 @@ class NoData(Exception):
     """The source has no observation for the request."""
 
 
+CACHE: dict[str, str] | None = None  # url -> body; when set, nothing touches the network
+RECORD: dict[str, str] | None = None  # url -> body of every real download
+
+
 def _open(url: str) -> bytes:
-    """GET a URL with the agent's user agent and a short timeout."""
+    """Return a URL's body from the offline cache, or download it and record it."""
+    if CACHE is not None:
+        if url not in CACHE:
+            raise NoData("data was not prefetched")
+        return CACHE[url].encode("utf-8")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
-        return response.read()
+        body = response.read()
+    if RECORD is not None:
+        RECORD[url] = body.decode("utf-8")
+    return body
+
+
+def record_fetches(work):
+    """Run work() while recording every download; returns (result, {url: body})."""
+    global RECORD
+    _OWID_CACHE.clear()
+    RECORD = {}
+    try:
+        return work(), dict(RECORD)
+    finally:
+        RECORD = None
+        _OWID_CACHE.clear()
 
 
 def source_url(country: str, code: str, year: int | None) -> str:

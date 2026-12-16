@@ -19,18 +19,23 @@ from types import ModuleType
 from urllib.parse import urlparse
 
 import structlog
-from luxor_ai import Sandbox, WaitReadyFailedError
+from luxor_ai import InvalidArgumentError, Sandbox, WaitReadyFailedError
 
 from recheck import page, sources, verdict
 
 log = structlog.get_logger("recheck.sandbox")
 
 SCRIPT_NAME = "recheck_job.py"
+CACHE_FILE = "prefetched.json"
 DATA_HOSTS = ("api.worldbank.org", "ourworldindata.org")
 
 
 class SandboxError(RuntimeError):
     """The sandbox did not produce a usable result."""
+
+
+class NetworkRestricted(SandboxError):
+    """The Luxor workspace only allows a fixed list of hosts (no purchased credits)."""
 
 
 @dataclass(frozen=True)
@@ -64,6 +69,7 @@ class SandboxRun:
     stdout: str
     stderr: str
     result: dict = field(default_factory=dict)
+    mode: str = "online"
 
 
 def module_source(modules: tuple[ModuleType, ...]) -> str:
@@ -87,16 +93,22 @@ def module_source(modules: tuple[ModuleType, ...]) -> str:
     return "\n\n".join(parts)
 
 
-def build_script(params: dict | list, modules: tuple[ModuleType, ...] = (sources, verdict)) -> str:
+def build_script(
+    params: dict | list,
+    modules: tuple[ModuleType, ...] = (sources, verdict),
+    cache: bool = False,
+) -> str:
     """Return the script run in the VM: stdlib modules plus the parameters.
 
-    A list of parameters runs main() once per item and prints a JSON list.
+    A list of parameters runs main() once per item and prints a JSON list; with
+    cache=True the data comes from the prefetched file and nothing is downloaded.
     """
     payload = json.dumps(params, sort_keys=True)
     call = "[main(p) for p in PARAMS]" if isinstance(params, list) else "main(PARAMS)"
+    offline = f"CACHE = json.load(open({CACHE_FILE!r}))\n" if cache else ""
     return (
         module_source(modules)
-        + f"\n\nimport json  # noqa: E402\n\nPARAMS = json.loads({payload!r})\n\n"
+        + f"\n\nimport json  # noqa: E402\n\n{offline}PARAMS = json.loads({payload!r})\n\n"
         + f'if __name__ == "__main__":\n    print(json.dumps({call}))\n'
     )
 
@@ -115,21 +127,35 @@ def parse_output(stdout: str) -> dict:
     return result
 
 
-def _execute(code: str, settings: Settings) -> SandboxRun:
-    """Create a VM, run `code` with python3, and always terminate the VM."""
-    started = time.perf_counter()
+def _create(settings: Settings, offline: bool) -> Sandbox:
+    """Create the VM; offline VMs carry no egress list (the workspace forbids one)."""
+    egress = {} if offline else {"allow_domains": settings.allow_domains}
     try:
-        sb = Sandbox.create(
+        return Sandbox.create(
             name="recheck-job",
             allow_inbound=False,
-            allow_domains=settings.allow_domains,
             max_duration=settings.max_duration,
             timeout=settings.create_timeout,
+            **egress,
         )
     except WaitReadyFailedError as err:
         err.sandbox.close()
         raise
+    except InvalidArgumentError as exc:
+        if "purchases credits" in str(exc) or "credits" in str(exc):
+            raise NetworkRestricted(str(exc)) from exc
+        raise
+
+
+def _execute(
+    code: str, settings: Settings, files: dict[str, str] | None = None, offline: bool = False
+) -> SandboxRun:
+    """Create a VM, run `code` with python3, and always terminate the VM."""
+    started = time.perf_counter()
+    sb = _create(settings, offline)
     with sb:
+        for name, body in (files or {}).items():
+            sb.fs.write_text(name, body)
         sb.fs.write_text(SCRIPT_NAME, code)
         result = sb.exec("python3", SCRIPT_NAME, timeout=settings.exec_timeout)
         session_id = str(sb.id)
@@ -141,28 +167,68 @@ def _execute(code: str, settings: Settings) -> SandboxRun:
         duration_ms=elapsed,
         stdout=result.stdout_text,
         stderr=result.stderr_text,
+        mode="offline" if offline else "online",
     )
 
 
-async def run_python(code: str, settings: Settings | None = None) -> SandboxRun:
+_RESTRICTED_UNTIL = 0.0
+RESTRICTED_RETRY_SECONDS = 600.0
+
+
+async def run_python(
+    code: str,
+    settings: Settings | None = None,
+    files: dict[str, str] | None = None,
+    offline: bool = False,
+) -> SandboxRun:
     """Run arbitrary python3 code in a fresh VM without blocking the event loop."""
-    return await asyncio.to_thread(_execute, code, settings or Settings.from_env())
+    cfg = settings or Settings.from_env()
+    return await asyncio.to_thread(_execute, code, cfg, files, offline)
+
+
+async def _recompute(params: dict | list, settings: Settings | None) -> SandboxRun:
+    """Recompute in a VM with network access; when the workspace is restricted, the
+    agent host downloads the open data and the VM recomputes offline from those bytes.
+    """
+    global _RESTRICTED_UNTIL
+    if time.monotonic() >= _RESTRICTED_UNTIL:
+        try:
+            run = await run_python(build_script(params), settings)
+            return dataclasses.replace(run, result=_checked(run))
+        except NetworkRestricted:
+            _RESTRICTED_UNTIL = time.monotonic() + RESTRICTED_RETRY_SECONDS
+            log.warning("luxor_network_restricted", retry_in_s=RESTRICTED_RETRY_SECONDS)
+    items = params if isinstance(params, list) else [params]
+    _, cache = await asyncio.to_thread(
+        sources.record_fetches, lambda: [verdict.main(item) for item in items]
+    )
+    script = build_script(params, cache=True)
+    run = await run_python(script, settings, files={CACHE_FILE: json.dumps(cache)}, offline=True)
+    return dataclasses.replace(run, result=_checked(run))
+
+
+def _checked(run: SandboxRun) -> dict:
+    """Parse a recomputation run, failing loudly on a non-zero exit."""
+    if run.exit_code != 0:
+        raise SandboxError(f"recomputation exited with code {run.exit_code}")
+    return parse_output(run.stdout)
 
 
 async def run_claim(params: dict, settings: Settings | None = None) -> SandboxRun:
     """Recompute one claim in a fresh VM and attach the parsed result."""
-    run = await run_python(build_script(params), settings)
-    if run.exit_code != 0:
-        raise SandboxError(f"recomputation exited with code {run.exit_code}")
-    return dataclasses.replace(run, result=parse_output(run.stdout))
+    return await _recompute(params, settings)
 
 
 async def run_claims(items: list[dict], settings: Settings | None = None) -> SandboxRun:
     """Recompute several claims in one VM; result['results'] keeps their order."""
-    run = await run_python(build_script(items), settings)
-    if run.exit_code != 0:
-        raise SandboxError(f"recomputation exited with code {run.exit_code}")
-    return dataclasses.replace(run, result=parse_output(run.stdout))
+    return await _recompute(items, settings)
+
+
+def luxor_proof(run: SandboxRun, purpose: str = "") -> str:
+    """Runtime proof of one Luxor VM, saying when the data was supplied from outside."""
+    name = f"Luxor sandbox ({purpose})" if purpose else "Luxor sandbox"
+    line = f"{name} {run.session_id} | exit {run.exit_code} | {run.duration_ms} ms"
+    return f"{line} | offline: data prefetched by the agent" if run.mode == "offline" else line
 
 
 def page_domains(url: str) -> list[str]:

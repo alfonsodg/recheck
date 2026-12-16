@@ -54,7 +54,7 @@ def render(claim: Claim, extraction: Extraction, run: SandboxRun) -> str:
         "",
         f"`{nebius_line(extraction)}`",
         "",
-        f"`Luxor sandbox {run.session_id} | exit {run.exit_code} | {run.duration_ms} ms`",
+        f"`{sandbox.luxor_proof(run)}`",
     ]
     code_url = os.getenv("RECHECK_CODE_URL", "").strip()
     if code_url:
