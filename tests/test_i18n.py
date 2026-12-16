@@ -54,3 +54,23 @@ def test_new_indicator_labels_have_spanish() -> None:
 
     missing = [e["label"] for e in INDICATORS.values() if e["label"] not in ES]
     assert missing == []
+
+
+def test_spanish_provider_phrase_uses_the_article() -> None:
+    """'Valor del Banco Mundial', not 'Valor de Banco Mundial'."""
+    from recheck import describe
+    from recheck.extractor import Claim
+
+    claim = Claim(
+        indicator="inflation", country="ARG", year=2023, comparator="lt", value=100, language="es"
+    )
+    result = {
+        "indicator": "Inflation, consumer prices",
+        "unit": "%",
+        "actual": 133.49,
+        "year": 2023,
+        "provider": "wb",
+    }
+    assert "Valor del Banco Mundial para 2023" in describe.explain(claim, result)
+    result["provider"] = "owid"
+    assert "Valor de Our World in Data para 2023" in describe.explain(claim, result)

@@ -13,6 +13,9 @@ Talk to `@recheck-ai` in ASI:One, for example:
 
 > Inflation in Peru was above 8% in 2022.
 
+Worked examples with real answers and sources, no sign-in needed:
+[`docs/EXAMPLES.md`](docs/EXAMPLES.md).
+
 Covered, for any country or the world: inflation, GDP growth, unemployment,
 population, GDP, GDP per capita, life expectancy and extreme poverty (World
 Bank), plus CO2 emissions, renewable electricity, urban population, homicide

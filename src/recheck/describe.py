@@ -35,8 +35,8 @@ def place(country: str, lang: str = "en") -> str:
 
 _BARS = "▁▂▃▄▅▆▇█"
 _PROVIDERS = {
-    "wb": ("World Bank", "Banco Mundial"),
-    "owid": ("Our World in Data", "Our World in Data"),
+    "wb": ("World Bank", "del Banco Mundial"),
+    "owid": ("Our World in Data", "de Our World in Data"),
 }
 
 
@@ -84,7 +84,7 @@ def _value(claim: Claim, result: dict) -> str:
     if lang == "es":
         return (
             f"Afirmación: {tr(result['indicator'], lang)} en {place(claim.country, lang)}, "
-            f"{year}, {claimed}. Valor de {provider(result, lang)} para {result['year']}: "
+            f"{year}, {claimed}. Valor {provider(result, lang)} para {result['year']}: "
             f"**{figure}**."
         )
     return (
