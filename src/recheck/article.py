@@ -23,7 +23,7 @@ log = structlog.get_logger("recheck.article")
 
 def luxor_line(run: SandboxRun, purpose: str) -> str:
     """Runtime proof of one Luxor VM."""
-    return f"`Luxor sandbox ({purpose}) {run.session_id} | exit {run.exit_code} | {run.duration_ms} ms`"
+    return f"`{sandbox.luxor_proof(run, purpose)}`"
 
 
 def nebius_line(extraction: ArticleExtraction) -> str:
@@ -82,7 +82,14 @@ async def check_article(text: str, url: str | None = None) -> SpecialistResult:
     started = time.perf_counter()
     fetched, title, body = None, "your text", text
     if url:
-        fetched = await sandbox.fetch_page(url)
+        try:
+            fetched = await sandbox.fetch_page(url)
+        except sandbox.NetworkRestricted:
+            summary = (
+                f"{LABELS['CANNOT_VERIFY']}\n\nI cannot open links right now. "
+                "Paste the article text and I will check it."
+            )
+            return _result(summary, "none", started)
         if not fetched.result.get("ok"):
             reason = fetched.result.get("reason", "error")
             summary = (

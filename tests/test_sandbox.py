@@ -69,7 +69,7 @@ async def test_real_sandbox_recomputes_claim() -> None:
 
 
 @needs_luxor
-async def test_real_sandbox_blocks_other_domains() -> None:
+async def test_real_sandbox_blocks_other_domains(full_network: None) -> None:
     """The VM can only reach the allow-listed open-data host."""
     code = "import urllib.request; urllib.request.urlopen('https://example.com', timeout=5)"
     run = await sandbox.run_python(code)
@@ -100,7 +100,7 @@ def test_page_domains_are_scoped_to_the_host() -> None:
 
 
 @needs_luxor
-async def test_real_page_fetch_inside_vm() -> None:
+async def test_real_page_fetch_inside_vm(full_network: None) -> None:
     """A real page is downloaded and read inside a VM scoped to its host."""
     run = await sandbox.fetch_page("https://en.wikipedia.org/wiki/Economy_of_Peru")
     assert run.result["ok"] is True
