@@ -13,6 +13,8 @@ Talk to `@recheck-ai` in ASI:One, for example:
 
 > Inflation in Peru was above 8% in 2022.
 
+Try it in the browser, no account: <https://recheck.apulab.info>.
+
 Worked examples with real answers and sources, no sign-in needed:
 [`docs/EXAMPLES.md`](docs/EXAMPLES.md).
 
